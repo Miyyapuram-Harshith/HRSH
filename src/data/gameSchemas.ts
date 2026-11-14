@@ -302,7 +302,26 @@ export const ballSmashSchema: GameSettingDefinition[] = [
   { key: 'shake', type: 'toggle', label: 'Screen Shake', defaultValue: true },
 ];
 
+export const bloppySchema: GameSettingDefinition[] = [
+  {
+    key: 'theme',
+    type: 'select',
+    label: 'Board Theme',
+    defaultValue: 'sky',
+    options: [
+      { value: 'sky', label: 'Sunny Sky' },
+      { value: 'candy', label: 'Candy Shop' },
+      { value: 'galaxy', label: 'Galaxy Zoo' },
+      { value: 'meadow', label: 'Happy Meadow' },
+    ],
+  },
+  { key: 'sound', type: 'toggle', label: 'Sound Effects', defaultValue: true },
+  { key: 'haptic', type: 'toggle', label: 'Vibration / Haptics', defaultValue: true },
+  { key: 'fx', type: 'toggle', label: 'Extra Sparkles & Confetti', defaultValue: true },
+];
+
 export const GAME_SCHEMAS: Record<string, GameSettingDefinition[]> = {
+  'bloppy': bloppySchema,
   'ball-smash': ballSmashSchema,
   'snake': snakeSchema,
   'snake-arena': snakeArenaSchema,

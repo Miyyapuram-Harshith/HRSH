@@ -21,6 +21,28 @@ import {
 const games: GameMetadata[] = [
   // ---- SOLO ----
   {
+    id: 'bloppy',
+    slug: 'bloppy',
+    title: 'Bloppy: Block Pop!',
+    description: 'A cheerful, addictive block-puzzle game with combo pop chains, cute mascot reactions, daily challenges, sticker collection, and unlockable themes. Easy to learn, deeply satisfying to master!',
+    shortDescription: 'Pop cute blocks. Chain massive combos.',
+    category: 'solo',
+    multiplayer: false,
+    minPlayers: 1,
+    maxPlayers: 1,
+    difficulty: 'easy',
+    modes: [
+      { id: 'classic', label: 'Classic', description: 'Endless puzzle mode with high scores' },
+      { id: 'daily', label: 'Daily Challenge', description: 'Fresh puzzle goal every single day' },
+    ],
+    controls: { touch: true, mouse: true, keyboard: ['F (Fullscreen)', 'Esc (Pause)'] },
+    tags: ['puzzle', 'casual', 'kids', 'cute', 'blocks', 'featured'],
+    color: '#ff4f9a',
+    icon: '🟣',
+    settingsSchema: GAME_SCHEMAS['bloppy'],
+    component: () => import('../games/Bloppy/Bloppy'),
+  },
+  {
     id: 'ball-smash',
     slug: 'ball-smash',
     title: 'Block Smash',

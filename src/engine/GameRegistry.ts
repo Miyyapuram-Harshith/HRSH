@@ -25,7 +25,13 @@ class GameRegistryImpl {
 
   getBySlug(slug: string): GameMetadata | undefined {
     for (const game of this.games.values()) {
-      if (game.slug === slug || (game.id === 'ball-smash' && slug === 'block-smash')) return game;
+      if (
+        game.slug === slug ||
+        (game.id === 'ball-smash' && slug === 'block-smash') ||
+        (game.id === 'bloppy' && (slug === 'block-pop' || slug === 'bloppy-block-pop'))
+      ) {
+        return game;
+      }
     }
     return undefined;
   }
