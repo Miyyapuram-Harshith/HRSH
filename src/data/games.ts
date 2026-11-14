@@ -21,6 +21,29 @@ import {
 const games: GameMetadata[] = [
   // ---- SOLO ----
   {
+    id: 'ball-smash',
+    slug: 'ball-smash',
+    title: 'Block Smash',
+    description: 'A fast, colourful neon brick-breaker game. Smash glowing blocks, grab high-voltage power-ups like multi-ball and lasers, and chain 10x combos to shatter records!',
+    shortDescription: 'Smash neon bricks. Grab power-ups.',
+    category: 'solo',
+    multiplayer: false,
+    minPlayers: 1,
+    maxPlayers: 1,
+    difficulty: 'medium',
+    modes: [
+      { id: 'normal', label: 'Normal', description: 'Standard speed & 3 lives' },
+      { id: 'easy', label: 'Easy', description: 'Gentle speed & 4 lives' },
+      { id: 'hard', label: 'Hard', description: 'Fast speed & smaller paddle' },
+    ],
+    controls: { keyboard: ['Arrow keys', 'WASD', 'Space', 'P'], touch: true, mouse: true },
+    tags: ['arcade', 'retro', 'neon', 'action', 'featured'],
+    color: '#a855f7',
+    icon: '🧱',
+    settingsSchema: GAME_SCHEMAS['ball-smash'],
+    component: () => import('../games/Ball-smash/Ball-smash'),
+  },
+  {
     id: 'snake',
     slug: 'snake',
     title: 'Snake',

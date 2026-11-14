@@ -22,11 +22,20 @@ export function GameCard({ game, size = 'md' }: GameCardProps) {
   return (
     <Link
       to={`/games/${game.slug}`}
-      className="group block bg-surface-raised border border-border-default rounded-xl overflow-hidden transition-all duration-200 hover-lift"
+      className={`group block bg-surface-raised rounded-xl overflow-hidden transition-all duration-200 hover-lift relative ${
+        game.tags.includes('featured')
+          ? 'border border-purple-500/50 shadow-md shadow-purple-500/10'
+          : 'border border-border-default'
+      }`}
       style={{
         ['--card-accent' as string]: game.color,
       }}
     >
+      {game.tags.includes('featured') && (
+        <span className="absolute top-2.5 right-2.5 z-20 px-1.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase bg-gradient-to-r from-amber-400 to-pink-500 text-slate-950 shadow-sm animate-pulse">
+          HOT
+        </span>
+      )}
       <div className={sizeClasses[size]}>
         {/* Icon + Color accent */}
         <div

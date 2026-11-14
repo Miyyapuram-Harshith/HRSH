@@ -286,7 +286,24 @@ export const imposterSchema: GameSettingDefinition[] = [
   { key: 'anonymousVoting', type: 'toggle', label: 'Anonymous Voting', defaultValue: false }
 ];
 
+export const ballSmashSchema: GameSettingDefinition[] = [
+  {
+    key: 'difficulty',
+    type: 'select',
+    label: 'Difficulty',
+    defaultValue: 'normal',
+    options: [
+      { label: 'Easy', value: 'easy' },
+      { label: 'Normal', value: 'normal' },
+      { label: 'Hard', value: 'hard' },
+    ],
+  },
+  { key: 'sound', type: 'toggle', label: 'Sound Effects', defaultValue: true },
+  { key: 'shake', type: 'toggle', label: 'Screen Shake', defaultValue: true },
+];
+
 export const GAME_SCHEMAS: Record<string, GameSettingDefinition[]> = {
+  'ball-smash': ballSmashSchema,
   'snake': snakeSchema,
   'snake-arena': snakeArenaSchema,
   'tic-tac-toe': tictactoeSchema,
