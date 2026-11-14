@@ -15,15 +15,76 @@ export default function GamePage() {
   const { player, favorites, toggleFavorite } = usePlayerStore();
   const [playing, setPlaying] = useState(false);
   const [personalBest, setPersonalBest] = useState<PersonalBest | null>(null);
-  const [isFav, setIsFav] = useState(false);
 
   const game = useMemo(() => slug ? GameRegistry.getBySlug(slug) : undefined, [slug]);
+  const isFav = game ? favorites.includes(game.id) : false;
 
   useEffect(() => {
-    if (game) {
-      AnalyticsEngine.track('GAME_OPEN', { gameId: game.id });
-      document.title = `${game.title} — HRSH`;
+    if (!game) return;
+
+    AnalyticsEngine.track('GAME_OPEN', { gameId: game.id });
+
+    // 1. Dynamic Page Title
+    const originalTitle = document.title;
+    document.title = `${game.title} - Play Free Online | HRSH Game Arcade`;
+
+    // 2. Dynamic Meta Description & Tags
+    const setMeta = (name: string, content: string, isProp = false) => {
+      const attr = isProp ? 'property' : 'name';
+      let el = document.querySelector(`meta[${attr}="${name}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, name);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    setMeta('description', `${game.description} Play free on HRSH Arcade without downloads on mobile and desktop.`);
+    setMeta('keywords', `${game.title.toLowerCase()}, ${game.tags.join(', ')}, free online game, browser game, play ${game.slug}, html5 arcade`);
+    setMeta('og:title', `${game.title} - Play Free Online | HRSH Arcade`, true);
+    setMeta('og:description', game.shortDescription, true);
+    setMeta('og:type', 'game', true);
+    setMeta('og:url', window.location.href, true);
+
+    // 3. Dynamic VideoGame Schema.org JSON-LD Structured Data
+    const scriptId = 'game-schema-ld-json';
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
     }
+
+    const schemaData = {
+      '@context': 'https://schema.org',
+      '@type': 'VideoGame',
+      name: game.title,
+      description: game.description,
+      genre: game.tags,
+      playMode: game.multiplayer ? 'MultiPlayer' : 'SinglePlayer',
+      applicationCategory: 'Game',
+      operatingSystem: 'Any',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+        availability: 'https://schema.org/InStock',
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'HRSH Arcade',
+      },
+    };
+
+    script.textContent = JSON.stringify(schemaData);
+
+    return () => {
+      document.title = originalTitle;
+      const el = document.getElementById(scriptId);
+      if (el) el.remove();
+    };
   }, [game]);
 
   useEffect(() => {
@@ -31,9 +92,8 @@ export default function GamePage() {
       ScoreEngine.getPersonalBest(player.id, game.id, game.modes[0]?.id || 'classic').then((pb) => {
         setPersonalBest(pb || null);
       });
-      setIsFav(favorites.includes(game.id));
     }
-  }, [player, game, favorites]);
+  }, [player, game]);
 
   if (!game) {
     return (
@@ -47,8 +107,7 @@ export default function GamePage() {
 
   const handleToggleFavorite = async () => {
     if (!player) return;
-    const result = await toggleFavorite(game.id);
-    setIsFav(result);
+    await toggleFavorite(game.id);
   };
 
   // Lazy-load game component safely
@@ -189,6 +248,48 @@ export default function GamePage() {
             </div>
           </div>
         )}
+
+        {/* Pro Tips & Strategy for SEO and Gameplay */}
+        <div className="mt-4 pt-4 border-t border-border-default">
+          <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+            <span>💡</span> Pro Tips & High-Score Strategy
+          </h3>
+          <ul className="space-y-1.5 text-xs text-text-secondary list-disc list-inside">
+            {game.id === 'ball-smash' ? (
+              <>
+                <li><strong>Angle your shots:</strong> Hit the ball towards the outer edges of your paddle to send it at steep diagonal angles.</li>
+                <li><strong>Stack power-ups:</strong> Combine <em>Wide Paddle</em> with <em>Multi-Ball</em> or <em>Lasers</em> for effortless board cleanses.</li>
+                <li><strong>Tunnel to the top:</strong> Fireball punches through multiple bricks without bouncing, letting balls bounce wildly behind brick formations.</li>
+              </>
+            ) : game.id === 'bloppy' ? (
+              <>
+                <li><strong>Reserve center clearance:</strong> Keep the middle of the 8×8 grid open so large 3×3 squares and 5-tile bars always fit.</li>
+                <li><strong>Chain simultaneous clears:</strong> Clearing both a row and column in the same turn triggers massive multiplier combo bonuses!</li>
+                <li><strong>Save power-ups:</strong> Deploy bombs and shuffles when your remaining moves are tight to preserve your streak.</li>
+              </>
+            ) : (
+              <>
+                <li><strong>Consistency is key:</strong> Plan several moves in advance to avoid getting boxed into corners.</li>
+                <li><strong>Daily quests:</strong> Complete daily challenges to earn bonus coins and unlock rare stickers.</li>
+              </>
+            )}
+          </ul>
+        </div>
+      </div>
+
+      {/* Frequently Asked Questions */}
+      <div className="bg-surface-raised border border-border-default rounded-2xl p-6">
+        <h2 className="text-base font-semibold mb-3">Frequently Asked Questions</h2>
+        <div className="space-y-3 text-xs">
+          <div>
+            <h3 className="font-semibold text-text-primary">Is {game.title} free to play?</h3>
+            <p className="text-text-secondary mt-0.5">Yes! All games on HRSH Arcade are 100% free to play directly in your web browser with no downloads or installation required.</p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-text-primary">Can I play {game.title} on mobile devices?</h3>
+            <p className="text-text-secondary mt-0.5">Absolutely. {game.title} is fully responsive with intuitive touch screen controls, optimized for iPhone, iPad, Android, and tablets.</p>
+          </div>
+        </div>
       </div>
 
       {/* Related games */}
