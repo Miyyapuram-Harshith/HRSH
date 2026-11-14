@@ -375,7 +375,7 @@ function AdSenseUnit({
       <ins
         ref={adRef}
         className="adsbygoogle"
-        style={{ display: "block", width: "100%", height: "100%" }}
+        style={{ display: "block" }}
         data-ad-client={client}
         data-ad-slot={slot}
         data-ad-format={format}
@@ -806,6 +806,34 @@ const CSS = `
   align-items: center;
   justify-content: center;
   width: 100%;
+}
+
+.bp-mobile-ad-bar {
+  width: 100%;
+  max-width: 440px;
+  min-height: 50px;
+  max-height: 85px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 4px auto;
+  flex-shrink: 0;
+  z-index: 10;
+  padding: 0 4px;
+  box-sizing: border-box;
+}
+
+.bp-mobile-ad-bar .bs-ad-container {
+  width: 100%;
+  height: 100%;
+  max-height: 80px;
+}
+
+.bp-mobile-ad-bar ins.adsbygoogle {
+  width: 100%;
+  min-height: 50px;
+  max-height: 75px;
 }
 
 .bs-ad-label {
@@ -1322,6 +1350,7 @@ export function Bloppy({
     );
   });
   const [isMobileView, setIsMobileView] = useState<boolean>(() => checkIsMobile());
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => typeof window !== "undefined" && window.innerHeight > window.innerWidth);
   const [showPcSideAds, setShowPcSideAds] = useState<boolean>(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -1408,8 +1437,10 @@ export function Bloppy({
         (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement
       );
       const mobile = checkIsMobile();
+      const port = typeof window !== "undefined" && window.innerHeight > window.innerWidth;
       setIsFullscreen(isFs);
       setIsMobileView(mobile);
+      setIsPortrait(port);
 
       if (isFs && !mobile) {
         const remainingW = window.innerWidth - 600;
@@ -2622,6 +2653,7 @@ export function Bloppy({
     }
   };
 
+  const showMobileHorizontalAd = isMobileView && isPortrait && typeof window !== "undefined" && window.innerHeight >= 500;
   const showPcVerticalAds = !isMobileView && isFullscreen && showPcSideAds;
 
   return (
@@ -2632,6 +2664,20 @@ export function Bloppy({
           <i key={i} style={{ ["--x" as string]: b.x, ["--s" as string]: b.s, ["--t" as string]: b.t, ["--d" as string]: b.d } as React.CSSProperties} />
         ))}
       </div>
+
+      {/* Top Mobile Horizontal Ad (Mobile view only) */}
+      {showMobileHorizontalAd && (
+        <header className="bp-mobile-ad-bar" aria-label="Advertisement">
+          <AdSenseUnit
+            key="bloppy-mobile-top-ad"
+            slot="8886277242"
+            format="auto"
+            responsive={true}
+            className="bp-mobile-ad"
+            label="Advertisement"
+          />
+        </header>
+      )}
 
       <div className="bp-stage">
         {/* Left vertical ad on PC Fullscreen */}

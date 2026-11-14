@@ -282,7 +282,7 @@ function AdSenseUnit({
       <ins
         ref={adRef}
         className="adsbygoogle"
-        style={{ display: 'block', width: '100%', height: '100%' }}
+        style={{ display: 'block' }}
         data-ad-client={client}
         data-ad-slot={slot}
         data-ad-format={format}
