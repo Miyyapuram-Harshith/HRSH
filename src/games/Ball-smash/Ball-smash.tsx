@@ -211,6 +211,87 @@ const createFloaters = () =>
     h: Math.random() * 360,
   }));
 
+function checkIsMobile(): boolean {
+  if (typeof window === 'undefined') return false;
+  const isNarrow = window.innerWidth <= 768;
+  const hasCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const isTouch = hasCoarse || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  return isNarrow || (isTouch && window.innerWidth < 1024 && window.innerHeight >= window.innerWidth);
+}
+
+interface AdSenseUnitProps {
+  slot: string;
+  client?: string;
+  format?: string;
+  responsive?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  label?: string;
+}
+
+function AdSenseUnit({
+  slot,
+  client = 'ca-pub-1901141379807985',
+  format = 'auto',
+  responsive = true,
+  className = '',
+  style,
+  label = 'Advertisement',
+}: AdSenseUnitProps) {
+  const adRef = useRef<HTMLModElement | null>(null);
+  const pushedRef = useRef(false);
+
+  useEffect(() => {
+    // 1. Ensure external script tag is present in <head>
+    if (typeof document !== 'undefined' && !document.querySelector('script[src*="pagead2.googlesyndication.com"]')) {
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}`;
+      script.crossOrigin = 'anonymous';
+      document.head.appendChild(script);
+    }
+
+    // 2. Initialize ad push safely after mount and layout
+    const timer = setTimeout(() => {
+      if (pushedRef.current) return;
+      const el = adRef.current;
+      if (!el) return;
+
+      // Avoid duplicate push if already handled by Google AdSense
+      if (el.getAttribute('data-adsbygoogle-status')) return;
+
+      try {
+        const win = window as unknown as { adsbygoogle?: unknown[] };
+        win.adsbygoogle = win.adsbygoogle || [];
+        win.adsbygoogle.push({});
+        pushedRef.current = true;
+      } catch (err) {
+        // Silently catch ad-blocker or duplicate push notices
+        console.warn('AdSense notice:', err);
+      }
+    }, 200);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [client, slot]);
+
+  return (
+    <div className={`bs-ad-container ${className}`} style={style}>
+      {label && <span className="bs-ad-label">{label}</span>}
+      <ins
+        ref={adRef}
+        className="adsbygoogle"
+        style={{ display: 'block', width: '100%', height: '100%' }}
+        data-ad-client={client}
+        data-ad-slot={slot}
+        data-ad-format={format}
+        data-full-width-responsive={responsive ? 'true' : 'false'}
+      />
+    </div>
+  );
+}
+
 export function BallSmash({
   onGameStart,
   onGameEnd,
@@ -222,6 +303,7 @@ export function BallSmash({
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mobileAdRef = useRef<HTMLDivElement>(null);
 
   const initialSave = loadSave();
 
@@ -236,6 +318,20 @@ export function BallSmash({
   const [isCoarse] = useState<boolean>(
     () => typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
   );
+
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return !!(
+      document.fullscreenElement ||
+      (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement
+    );
+  });
+  const [isMobileView, setIsMobileView] = useState<boolean>(() => checkIsMobile());
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerHeight > window.innerWidth;
+  });
+  const [showPcSideAds, setShowPcSideAds] = useState<boolean>(false);
 
   const [canFullscreen] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
@@ -1701,7 +1797,12 @@ export function BallSmash({
     if (!game || !cv) return;
 
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const isFs = typeof document !== 'undefined' && !!(document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement);
+    const isFs = typeof document !== 'undefined' && !!(
+      document.fullscreenElement ||
+      (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement
+    );
+    const isMobile = checkIsMobile();
+    const isPort = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
 
     const vw = isFs ? window.innerWidth : container?.clientWidth || (vv ? vv.width : window.innerWidth);
     let vh = isFs ? window.innerHeight : container?.clientHeight || (vv ? vv.height : window.innerHeight);
@@ -1710,7 +1811,15 @@ export function BallSmash({
       vh = window.innerHeight;
     }
 
-    const w = Math.floor(Math.min(vw, vh * (W / H)));
+    // On mobile portrait, account for top ad banner height so game does not overlap or push off screen
+    let availableH = vh;
+    if (isMobile && isPort && vh >= 480) {
+      const topAdEl = mobileAdRef.current;
+      const adHeight = topAdEl ? topAdEl.offsetHeight : 65;
+      availableH = Math.max(280, vh - adHeight - 8);
+    }
+
+    const w = Math.floor(Math.min(vw, availableH * (W / H)));
     const h = Math.floor(w * (H / W));
 
     game.style.width = w + 'px';
@@ -1772,27 +1881,77 @@ export function BallSmash({
     };
   });
 
-  // Window resize & lifecycle listeners
+  // Window resize & layout lifecycle listeners
   useEffect(() => {
+    const updateMetrics = () => {
+      const isFs = typeof document !== 'undefined' && !!(
+        document.fullscreenElement ||
+        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement
+      );
+      const mobile = checkIsMobile();
+      const port = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+
+      setIsFullscreen(isFs);
+      setIsMobileView(mobile);
+      setIsPortrait(port);
+
+      if (isFs && !mobile) {
+        const gameW = window.innerHeight * (W / H);
+        const remainingW = window.innerWidth - gameW;
+        setShowPcSideAds(remainingW >= 340);
+      } else {
+        setShowPcSideAds(false);
+      }
+    };
+
+    updateMetrics();
     resize();
 
-    const handleResize = () => resize();
-    const handleOrientation = () => setTimeout(resize, 150);
+    const handleResize = () => {
+      updateMetrics();
+      resize();
+    };
+
+    const handleOrientation = () => {
+      updateMetrics();
+      setTimeout(() => {
+        updateMetrics();
+        resize();
+      }, 150);
+    };
+
+    const handleFsChange = () => {
+      updateMetrics();
+      setTimeout(() => {
+        updateMetrics();
+        resize();
+      }, 100);
+    };
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleOrientation);
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', handleResize);
     }
 
-    const resizeObserver = new ResizeObserver(() => resize());
+    const resizeObserver = new ResizeObserver(() => {
+      updateMetrics();
+      resize();
+    });
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
+    }
+    if (mobileAdRef.current) {
+      resizeObserver.observe(mobileAdRef.current);
     }
 
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleOrientation);
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', handleResize);
       }
@@ -1939,10 +2098,13 @@ export function BallSmash({
     };
   }, [commitBest]);
 
+  const showMobileHorizontalAd = isMobileView && isPortrait && typeof window !== 'undefined' && window.innerHeight >= 480;
+  const showPcVerticalAds = !isMobileView && isFullscreen && showPcSideAds;
+
   return (
     <div
       ref={containerRef}
-      className="bs-root"
+      className={`bs-root ${isMobileView ? 'is-mobile-view' : ''} ${isFullscreen ? 'is-fullscreen' : ''}`}
       style={
         {
           '--u': '1px',
@@ -1956,6 +2118,7 @@ export function BallSmash({
           height: 100%;
           min-height: 580px;
           display: flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
           background: radial-gradient(120% 80% at 50% 0%, #1b0f45 0%, #07061c 62%);
@@ -1981,6 +2144,111 @@ export function BallSmash({
           height: 100vh !important;
           min-height: 100vh !important;
           border-radius: 0 !important;
+        }
+
+        .bs-root.is-mobile-view {
+          min-height: 0 !important;
+          justify-content: center;
+          padding-top: max(4px, env(safe-area-inset-top, 0px));
+          padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+        }
+
+        .bs-ad-container {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+        }
+
+        .bs-ad-label {
+          display: block;
+          font-size: 8px;
+          color: rgba(255, 255, 255, 0.35);
+          text-transform: uppercase;
+          letter-spacing: 1.5px;
+          margin-bottom: 2px;
+          text-align: center;
+          font-weight: 700;
+          pointer-events: none;
+        }
+
+        .bs-mobile-ad-bar {
+          width: 100%;
+          max-width: 450px;
+          min-height: 50px;
+          max-height: 85px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          margin: 0 auto 4px auto;
+          flex-shrink: 0;
+          z-index: 10;
+          box-sizing: border-box;
+          padding: 0 4px;
+        }
+
+        .bs-mobile-ad-bar .bs-ad-container {
+          height: 100%;
+          max-height: 80px;
+        }
+
+        .bs-mobile-ad-bar ins.adsbygoogle {
+          min-height: 50px;
+          max-height: 75px;
+        }
+
+        .bs-stage {
+          position: relative;
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          height: 100%;
+          flex: 1 1 auto;
+          overflow: hidden;
+        }
+
+        .bs-pc-gutter {
+          flex: 1 1 0;
+          height: 100%;
+          max-width: 300px;
+          min-width: 160px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          box-sizing: border-box;
+          padding: 12px;
+          z-index: 10;
+          overflow: hidden;
+        }
+
+        .bs-pc-gutter .bs-ad-container {
+          width: 100%;
+          max-width: 250px;
+          height: min(600px, 85vh);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .bs-pc-gutter ins.adsbygoogle {
+          width: 100% !important;
+          height: 100% !important;
+          min-height: 400px;
+        }
+
+        .bs-pc-gutter-left {
+          margin-right: auto;
+        }
+
+        .bs-pc-gutter-right {
+          margin-left: auto;
         }
 
         .bs-root #game {
@@ -2420,7 +2688,37 @@ export function BallSmash({
         }
       `}</style>
 
-      <div id="game" ref={gameRef} data-mode={modeState}>
+      {/* TOP MOBILE HORIZONTAL AD (Mobile view only) */}
+      {showMobileHorizontalAd && (
+        <header className="bs-mobile-ad-bar" ref={mobileAdRef} aria-label="Advertisement">
+          <AdSenseUnit
+            key="mobile-top-ad"
+            slot="8886277242"
+            format="auto"
+            responsive={true}
+            className="bs-mobile-ad"
+            label="Advertisement"
+          />
+        </header>
+      )}
+
+      {/* GAME STAGE (Game canvas centered, optional vertical ads flanking in PC fullscreen) */}
+      <div className="bs-stage">
+        {/* LEFT VERTICAL AD (PC fullscreen only) */}
+        {showPcVerticalAds && (
+          <aside className="bs-pc-gutter bs-pc-gutter-left" aria-label="Advertisement">
+            <AdSenseUnit
+              key="pc-side-ad-left"
+              slot="6114829581"
+              format="auto"
+              responsive={true}
+              className="bs-vertical-ad"
+              label="Advertisement"
+            />
+          </aside>
+        )}
+
+        <div id="game" ref={gameRef} data-mode={modeState}>
         <canvas id="cv" ref={canvasRef} aria-label="Block Smash game" />
 
         <div id="hud">
@@ -2663,8 +2961,23 @@ export function BallSmash({
           </div>
         </section>
       </div>
+
+      {/* RIGHT VERTICAL AD (PC fullscreen only) */}
+      {showPcVerticalAds && (
+        <aside className="bs-pc-gutter bs-pc-gutter-right" aria-label="Advertisement">
+          <AdSenseUnit
+            key="pc-side-ad-right"
+            slot="6114829581"
+            format="auto"
+            responsive={true}
+            className="bs-vertical-ad"
+            label="Advertisement"
+          />
+        </aside>
+      )}
     </div>
-  );
+  </div>
+);
 }
 
 export { BallSmash as BallSmashGame };
