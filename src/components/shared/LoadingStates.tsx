@@ -122,9 +122,9 @@ export function Confetti({ active }: { active: boolean }) {
     <div className="confetti-container" aria-hidden="true">
       {Array.from({ length: 40 }).map((_, i) => {
         const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-        const left = Math.random() * 100;
-        const delay = Math.random() * 1.5;
-        const size = 4 + Math.random() * 8;
+        const left = (i * 67) % 100;
+        const delay = (i * 23 % 31) / 21;
+        const size = 4 + (i * 7 % 8);
         return (
           <div
             key={i}
@@ -135,7 +135,7 @@ export function Confetti({ active }: { active: boolean }) {
               width: `${size}px`,
               height: `${size}px`,
               animationDelay: `${delay}s`,
-              animationDuration: `${2 + Math.random() * 1.5}s`,
+              animationDuration: `${2 + (i * 23 % 31) / 21}s`,
             }}
           />
         );

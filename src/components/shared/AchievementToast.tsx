@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../../stores/gameStore';
-import type { Achievement } from '../../types/engine';
+
 
 const RARITY_COLORS: Record<string, string> = {
   common: '#a1a1aa',
@@ -11,53 +11,17 @@ const RARITY_COLORS: Record<string, string> = {
 };
 
 export function AchievementToast() {
-  const { recentAchievements, clearAchievements } = useGameStore();
-  const [queue, setQueue] = useState<Achievement[]>([]);
-  const [current, setCurrent] = useState<Achievement | null>(null);
-  const [isExiting, setIsExiting] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Add new achievements to queue
-  useEffect(() => {
-    if (recentAchievements.length > 0) {
-      setQueue((q) => [...q, ...recentAchievements]);
-      clearAchievements();
-    }
-  }, [recentAchievements, clearAchievements]);
-
-  // Process queue
-  const showNext = useCallback(() => {
-    setQueue((q) => {
-      if (q.length === 0) {
-        setCurrent(null);
-        return q;
-      }
-      const [next, ...rest] = q;
-      setCurrent(next);
-      setIsExiting(false);
-      return rest;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!current && queue.length > 0) {
-      showNext();
-    }
-  }, [current, queue.length, showNext]);
-
-  // Auto-dismiss after 4s
-  useEffect(() => {
+  const current=useGameStore(s=>s.recentAchievements[0]);
+  const [isExiting,setIsExiting]=useState(false);
+  useEffect(()=>{
     if (!current) return;
-    timerRef.current = setTimeout(() => {
-      setIsExiting(true);
-      setTimeout(() => {
-        setCurrent(null);
-      }, 300);
-    }, 4000);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [current]);
+    const slide=setTimeout(()=>setIsExiting(true),4000);
+    const dismiss=setTimeout(()=>{
+      setIsExiting(false);
+      useGameStore.setState(s=>({recentAchievements:s.recentAchievements.slice(1)}));
+    },4300);
+    return ()=>{clearTimeout(slide);clearTimeout(dismiss)};
+  },[current]);
 
   if (!current) return null;
 

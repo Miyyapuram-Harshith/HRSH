@@ -10,7 +10,7 @@ function ImposterGame({ onGameStart, onGameEnd, multiplayerState, onMultiplayerA
   const isHost = room.players.find(p => p.id === myId)?.isHost;
 
   const [clueInput, setClueInput] = useState('');
-  const [submitState, setSubmitState] = useState<'READY' | 'SUBMITTING' | 'SUBMITTED'>('READY');
+  const [submitting,setSubmitting] = useState(false);
   const [guessInput, setGuessInput] = useState('');
   const [hasVoted, setHasVoted] = useState(false);
   const [timerDisplay, setTimerDisplay] = useState<number | null>(null);
@@ -24,16 +24,16 @@ function ImposterGame({ onGameStart, onGameEnd, multiplayerState, onMultiplayerA
   // Sync timer
   useEffect(() => {
     if (!gameState?.timeLimit) {
-      setTimerDisplay(null);
+
       return;
     }
     const updateTimer = () => {
       const remaining = Math.max(0, Math.floor((gameState.timeLimit - Date.now()) / 1000));
       setTimerDisplay(remaining);
     };
-    updateTimer();
+    const initial = setTimeout(updateTimer,0);
     const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
+    return () => {clearTimeout(initial);clearInterval(interval)};
   }, [gameState?.timeLimit]);
 
   useEffect(() => {
@@ -69,14 +69,7 @@ function ImposterGame({ onGameStart, onGameEnd, multiplayerState, onMultiplayerA
     }
   }, [gameState?.winner, onGameEnd, myId, gameState]);
 
-  // Sync local submit state with server state
-  useEffect(() => {
-    if (gameState?.clues?.[myId]) {
-      setSubmitState('SUBMITTED');
-    } else if (submitState === 'SUBMITTED') {
-      setSubmitState('READY'); 
-    }
-  }, [gameState?.clues, myId]);
+  const submitState=gameState?.clues?.[myId]?'SUBMITTED':submitting?'SUBMITTING':'READY';
 
   if (!gameState) return <div className="text-center p-8 text-white">Waiting for game state...</div>;
 
@@ -85,7 +78,7 @@ function ImposterGame({ onGameStart, onGameEnd, multiplayerState, onMultiplayerA
 
   const submitClue = () => {
     if (!clueInput.trim() || submitState !== 'READY') return;
-    setSubmitState('SUBMITTING');
+    setSubmitting(true);
     onMultiplayerAction?.({ type: 'SUBMIT_CLUE', clue: clueInput.trim() });
   };
 

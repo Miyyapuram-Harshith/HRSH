@@ -6,13 +6,13 @@ import type { GameComponentProps, GameResult } from '../../types/game';
 // Reaction Test Game 3.0
 // ============================================================
 
-type Phase = 'waiting' | 'ready' | 'go' | 'result' | 'too-early' | 'finished';
+type Phase = 'fake' | 'waiting' | 'ready' | 'go' | 'result' | 'too-early' | 'finished';
 type Mode = 'Classic' | 'Chaos' | 'Blitz';
 type ChaosEvent = 'NORMAL' | 'FAKE_SIGNAL' | 'RAPID_FIRE' | 'COLOR_SWITCH';
 
 const ROUNDS = { Classic: 5, Chaos: 10, Blitz: 10 };
 
-export function getReactionGrade(avgTime: number): string {
+function getReactionGrade(avgTime: number): string {
   if (avgTime < 160) return 'S+';
   if (avgTime < 185) return 'S';
   if (avgTime < 210) return 'A';
@@ -21,7 +21,7 @@ export function getReactionGrade(avgTime: number): string {
   return 'D';
 }
 
-export function getComboTitle(streak: number): string | null {
+function getComboTitle(streak: number): string | null {
   if (streak >= 10) return 'UNHINGED';
   if (streak >= 8) return 'LIGHTNING';
   if (streak >= 5) return 'FAST';
@@ -73,8 +73,8 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
     if (event === 'FAKE_SIGNAL') {
       fakeTimeout.current = setTimeout(() => {
         // Just flash the button briefly but don't transition to GO
-        setPhase('waiting'); // This is essentially the fake visual
-        setTimeout(() => setPhase('ready'), 300);
+        setPhase('fake');
+        fakeTimeout.current=setTimeout(() => setPhase('ready'), 300);
       }, delay * 0.4);
     }
 
@@ -90,6 +90,7 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
         startRound();
         break;
 
+      case 'fake':
       case 'ready': {
         // Too early!
         if (timeout.current) clearTimeout(timeout.current);
@@ -184,7 +185,7 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
       default:
         break;
     }
-  }, [phase, times, round, startRound, onGameStart, onGameEnd, onScoreUpdate, falseStarts, mode]);
+  }, [phase, times, round, startRound, onGameEnd, onScoreUpdate, falseStarts, mode]);
 
   useEffect(() => {
     return () => {
@@ -204,6 +205,8 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
     switch (phase) {
       case 'waiting':
         return { bgStyle: {}, bgClass: 'bg-surface-raised', text: 'Click to Start', sub: `${ROUNDS[mode]} rounds — React!`, color: 'text-text-primary' };
+      case 'fake':
+        return { bgStyle: {}, bgClass: 'bg-purple-700', text: 'Decoy!', sub: 'Keep waiting', color: 'text-white' };
       case 'ready':
         return { bgStyle: { backgroundColor: readyBg }, bgClass: '', text: 'Wait...', sub: 'Click when it triggers!', color: 'text-white' };
       case 'go':
@@ -226,7 +229,7 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
   return (
     <div>
       {/* Mode Selector */}
-      {!started.current && (
+      {phase === 'waiting' && !round && (
           <div className="flex justify-center gap-2 mb-6">
               {(['Classic', 'Blitz', 'Chaos'] as Mode[]).map(m => (
                   <button

@@ -78,6 +78,12 @@ interface Ball {
   trail: { x: number; y: number }[];
 }
 
+function decayBrickFlashes(bricks: Brick[], dt: number) {
+  for (const brick of bricks) {
+    if (brick.flash > 0) brick.flash = Math.max(0, brick.flash - dt * 5);
+  }
+}
+
 interface Brick {
   x: number;
   y: number;
@@ -1051,9 +1057,7 @@ export function BallSmash({
       if (G.fx[k] > 0) G.fx[k] = Math.max(0, G.fx[k] - dt);
     }
     if (G.banner) G.banner.t += dt;
-    for (const b of bricksRef.current) {
-      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 5);
-    }
+    decayBrickFlashes(bricksRef.current, dt);
 
     // Laser
     const bolts = boltsRef.current;

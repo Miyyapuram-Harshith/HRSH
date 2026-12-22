@@ -7,34 +7,30 @@ import { EmptyState } from '../components/shared/LoadingStates';
 
 export default function Leaderboard() {
   const { player } = usePlayerStore();
-  const [selectedGameId, setSelectedGameId] = useState<string>('');
+  const [selectedGameId, setSelectedGameId] = useState<string>(()=>GameRegistry.getSolo()[0]?.id??'');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [playerRank, setPlayerRank] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const soloGames = useMemo(() => GameRegistry.getByCategory('solo'), []);
-
-  useEffect(() => {
-    document.title = 'Leaderboard — HRSH';
-    if (soloGames.length > 0 && !selectedGameId) {
-      setSelectedGameId(soloGames[0].id);
-    }
-  }, [soloGames, selectedGameId]);
+  const [now]=useState(Date.now);
+  const soloGames = useMemo(() => GameRegistry.getAll().filter(g=>!g.multiplayer || g.minPlayers===1), []);
 
   useEffect(() => {
     if (!selectedGameId) return;
-    setLoading(true);
+    let current=true;
     const game = GameRegistry.get(selectedGameId);
-    const mode = game?.modes[0]?.id || 'classic';
+    const mode = game?.modes.find(m=>m.id==='vs-ai')?.id ?? game?.modes[0]?.id ?? 'classic';
 
     Promise.all([
       LeaderboardEngine.getLeaderboard(selectedGameId, mode, 10),
       player ? LeaderboardEngine.getPlayerRank(player.id, selectedGameId, mode) : Promise.resolve(null),
     ]).then(([lb, rank]) => {
+      if(!current) return;
       setEntries(lb);
       setPlayerRank(rank);
       setLoading(false);
     });
+    return ()=>{current=false};
   }, [selectedGameId, player]);
 
   const selectedGame = selectedGameId ? GameRegistry.get(selectedGameId) : null;
@@ -58,7 +54,7 @@ export default function Leaderboard() {
         {soloGames.map((game) => (
           <button
             key={game.id}
-            onClick={() => setSelectedGameId(game.id)}
+            onClick={() => {if(game.id!==selectedGameId){setLoading(true);setSelectedGameId(game.id)}}}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all active-press ${
               selectedGameId === game.id
                 ? 'text-white shadow-lg'
@@ -111,7 +107,7 @@ export default function Leaderboard() {
                 <div>
                   <div className="flex items-center gap-3 mb-1">
                     <h2 className="text-3xl font-black tracking-tight">{entries[0].playerName}</h2>
-                    {Date.now() - entries[0].achievedAt < 86400000 && (
+                    {now - entries[0].achievedAt < 86400000 && (
                       <span className="px-2 py-0.5 bg-status-danger/20 text-status-danger text-[10px] font-bold uppercase rounded border border-status-danger/30">🔥 On Fire</span>
                     )}
                   </div>

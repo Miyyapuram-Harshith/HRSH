@@ -101,7 +101,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
     onGameEnd(result);
   }, [mode, onGameEnd, activeModifiers, speedSetting]);
 
-  const tick = useCallback(() => {
+  const tick = useCallback(function step() {
     const state = gameState.current;
     if (state.gameOver || isPaused) return;
 
@@ -160,10 +160,10 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
       state.snake.pop();
     }
 
-    tickTimer.current = setTimeout(tick, getSpeedMs(speedSetting, state.moves));
+    tickTimer.current = setTimeout(step, getSpeedMs(speedSetting, state.moves));
   }, [isPaused, endGame, onScoreUpdate, spawnFood, activeModifiers, speedSetting]);
 
-  const render = useCallback(() => {
+  const render = useCallback(function draw() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -280,7 +280,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
 
-    animFrame.current = requestAnimationFrame(render);
+    animFrame.current = requestAnimationFrame(draw);
   }, [primaryColor, secondaryColor, skin, eyeStyle, headStyle, trail]);
 
   const startGameLoop = useCallback(() => {
@@ -300,9 +300,8 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
     onGameStart();
     onScoreUpdate(0);
     setStarted(true);
-    tick();
     render();
-  }, [spawnFood, onGameStart, onScoreUpdate, tick, render, activeModifiers]);
+  }, [spawnFood, onGameStart, onScoreUpdate, render, activeModifiers]);
 
   // Input handling
   useEffect(() => {
@@ -346,6 +345,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
     } else if (started && !gameState.current.gameOver) {
       tick();
     }
+    return () => { if (tickTimer.current) clearTimeout(tickTimer.current) };
   }, [isPaused, started, tick]);
 
   // Cleanup

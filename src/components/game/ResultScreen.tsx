@@ -166,11 +166,11 @@ const ResultActions = ({ onPlayAgain, game, result }: any) => {
 
 export function ResultScreen({ game, result, isPersonalBest, xpGained = 0, onPlayAgain }: ResultScreenProps) {
   const { streak } = usePlayerStore();
-  const [showConfetti, setShowConfetti] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(isPersonalBest || result.won);
 
   useEffect(() => {
     if (isPersonalBest || result.won) {
-      setShowConfetti(true);
+
       const timer = setTimeout(() => setShowConfetti(false), 3000);
       return () => clearTimeout(timer);
     }
