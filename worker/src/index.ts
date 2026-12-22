@@ -133,7 +133,7 @@ export default {
         // SPA Fallback: if asset not found, serve index.html
         if (response.status === 404) {
           const indexUrl = new URL(request.url);
-          indexUrl.pathname = '/index.html';
+          indexUrl.pathname = '/';
           response = await env.ASSETS.fetch(new Request(indexUrl, request));
         }
         

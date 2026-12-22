@@ -300,7 +300,7 @@ export default function RoomLobby() {
                   📋
                 </button>
               </div>
-              {isHost && (
+              {isHost && room.teamsEnabled && (
                 <div className="flex gap-2 mt-4 w-full sm:w-2/3">
                   <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}?team=team-red`)} className="flex-1 py-1.5 bg-status-danger/10 text-status-danger border border-status-danger/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-status-danger/20 transition-colors">
                     Copy Team Red Link
