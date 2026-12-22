@@ -1,33 +1,38 @@
-# React + TypeScript + Vite
+# HRSH Arcade
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A React arcade with keyboard and touch games, private rooms and typing practice. The Worker serves the app and routes WebSockets to Cloudflare Durable Objects. D1 stores multiplayer profiles and results. IndexedDB stores the current device's identity, settings, solo history and personal bests.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Use Node 22.18+ or a recent Node 24+ release with built-in TypeScript stripping. From the project root run
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm ci
+npm run build
+npx wrangler d1 execute hrsh-db --local --file=worker/schema.sql
+npx wrangler dev --local --port 8787
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
-# HRSH
+Open [the local arcade](http://localhost:8787). For hot reload, also start `npm run dev` and open the Vite URL on port 5173. Use separate browser profiles for two players. Ordinary tabs share a player ID.
+
+## Check changes
+
+```sh
+npm run lint
+npm run check:worker
+npm test
+npm run build
+node tests/search.mjs
+```
+
+With the local Worker running, `npm run test:rooms` creates two temporary players and a private room in local storage. It checks the code, URL, shared typing challenge, standings, rematch and D1 win and XP updates.
+
+## Adding a game
+
+Register its metadata and lazy import in `src/data/games.ts`. The build uses the registry to generate game pages and the sitemap. The canonical site origin is defined in `src/data/seo.ts` and referenced in `public/robots.txt`. Shared match rules live in `worker/src/MatchEngine.ts`. The room URL, WebSocket and visible invite code use the same five-character ID.
+
+## Operational limits
+
+- The profile is a browser identity with a nickname. It does not provide verified accounts or cross-device recovery. Keep personal details out of nicknames and rooms.
+- The typing and sprint clients report their own progress. Use standings for casual play only.
+- Cloudflare bindings and migrations are in `wrangler.json`. The D1 schema is in `worker/schema.sql`. Local tests do not apply changes to production.
