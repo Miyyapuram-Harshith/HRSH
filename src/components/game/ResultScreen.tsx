@@ -199,6 +199,10 @@ export function ResultScreen({ game, result, isPersonalBest, xpGained = 0, onPla
             {game.id === 'typing' ? <div className="text-sm mb-4">
               <div className="text-cyan-300"><PaceGraph samples={Array.isArray(result.data.samples)?result.data.samples:[]}/></div>
               <p>{Number(result.data.accuracy)}% accuracy · {Number(result.data.best)} clean keys in a row</p>
+              {result.data.errors && typeof result.data.errors==='object' ? <div className="flex justify-center gap-2 flex-wrap my-2">
+                {Object.entries(result.data.errors).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,5).map(([letter,n])=>
+                  <kbd className="text-pink-200 bg-pink-400/10 rounded-lg px-2 py-1" key={letter}>{letter===' '?'Space':letter} ×{String(n)}</kbd>)}
+              </div> : null}
               <p>{Number(result.data.misses)} misses · {formatDuration(result.duration)}</p>
               {Array.isArray(result.data.review) && result.data.review.length > 0 && <button className="mt-3 rounded-xl py-3 px-4 bg-cyan-300 text-indigo-950 font-bold" onClick={()=>{
                 try { sessionStorage.setItem('typing.drill','yes') } catch { /* optional */ }

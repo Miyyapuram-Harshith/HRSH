@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { usePlayerStore } from '../../stores/playerStore'
 
-type Props = {text:string,cursor:number,wrong:boolean,locked:boolean,quiet:boolean,press:(key:string)=>void}
+type Props = {ghost:number,errors:Record<string,number>,text:string,cursor:number,wrong:boolean,locked:boolean,quiet:boolean,press:(key:string)=>void}
 
-export function TypingArea({text,cursor,wrong,locked,quiet,press}:Props) {
+export function TypingArea({ghost,errors,text,cursor,wrong,locked,quiet,press}:Props) {
   const input=useRef<HTMLInputElement>(null)
   const active=useRef<HTMLSpanElement>(null)
   const viewport=useRef<HTMLDivElement>(null)
@@ -27,7 +27,7 @@ export function TypingArea({text,cursor,wrong,locked,quiet,press}:Props) {
         {visible.split('').map((char,i)=>{
           const n=start+i
           return <span key={n} ref={n===cursor?active:null}
-            className={n<cursor?'ink':n===cursor?'current '+(options?.caretStyle??'line'):''}>
+            className={(n<cursor?'ink':n===cursor?'current '+(options?.caretStyle??'line'):'')+(n===ghost?' pace-caret':'')}>
             {char===' ' && n===cursor?'·':char}
           </span>
         })}
@@ -53,7 +53,7 @@ export function TypingArea({text,cursor,wrong,locked,quiet,press}:Props) {
     </div>
     {!quiet && <div className="key-map" aria-hidden="true">
       {['1234567890','qwertyuiop','asdfghjkl','zxcvbnm,.!?',' '].map(row=>
-        <div key={row}>{row.split('').map(key=><kbd key={key} className={next?.toLowerCase()===key?'lit':''}>{key===' '?'space':key}</kbd>)}</div>)}
+        <div key={row}>{row.split('').map(key=><kbd key={key} className={next?.toLowerCase()===key?'lit':errors[key]?'tricky':''}>{key===' '?'space':key}</kbd>)}</div>)}
     </div>}
   </>
 }

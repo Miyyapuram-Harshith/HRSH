@@ -27,3 +27,5 @@
 .key-map .lit{transform:translateY(2px);box-shadow:0 0 14px color-mix(in srgb,var(--spark) 25%,transparent)}
 .key-map div:last-child kbd{width:30%}
 @media(max-height:650px){.key-map{display:none}.type-metrics{margin:10px 0}}
+.passage .pace-caret{border-bottom:3px solid #ffcf69}
+.key-map .tricky{background:#572b50;color:#ffc3d4}

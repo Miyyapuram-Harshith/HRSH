@@ -1,4 +1,5 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import {ScoreEngine} from '../../engine/ScoreEngine'
 import {Link} from 'react-router-dom'
 import type {GameComponentProps} from '../../types/game'
 import {useRoomStore} from '../../stores/roomStore'
@@ -29,7 +30,17 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     return initial
   })
   const [solo,setSolo]=useState(()=>makeText(setup,review))
-  const [quiet,setQuiet]=useState(false)
+  const [quiet,setQuiet]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const mode=setup.amount+(setup.mode==='time'?'s':'w')
+  const [record,setRecord]=useState<{mode:string,score:number}|null>(null)
+  const [goal,setGoal]=useState(30)
+  const best=record?.mode===mode?record.score:0
+  useEffect(()=>{
+    let active=true
+    if(player && !race) ScoreEngine.getPersonalBest(player.id,'typing',mode)
+      .then(pb=>{if(active) setRecord({mode,score:pb?.score??0})}).catch(()=>{})
+    return ()=>{active=false}
+  },[mode,player,race])
   const [run,setRun]=useState(newRun)
   const [elapsed,setElapsed]=useState(0)
   const [samples,setSamples]=useState<number[]>([])
@@ -44,6 +55,9 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
   const remaining=Math.ceil((deadline-elapsed)/1000)
   const fraction=run.cursor/text.length
   const progress=race||setup.mode==='words'?fraction:elapsed/deadline
+  const pace=goal||best||30
+  const ghost=Math.min(text.length, Math.floor(pace*elapsed/12000))
+  const delta=run.cursor-ghost
   const startAt=race?.startTime
   const accents:Record<string,string>={matrix:'#81ffb0',slate:'#bfd3f9',amber:'#ffd66b'}
   const accent=accents[String(options?.theme)] || (options?.primaryColor && options.primaryColor!=='#8b5cf6'?String(options.primaryColor):'#64f5e3')
@@ -61,9 +75,9 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     const score=stats(final,ms)
     if(race) return onMatchFinished?.(final.cursor/text.length,score.wpm)
     try {sessionStorage.setItem('typing.review',JSON.stringify(final.review))} catch { /* optional */ }
-    onGameEnd({gameId:'typing',mode:setup.amount+(setup.mode==='time'?'s':'w'),score:score.wpm,
+    onGameEnd({gameId:'typing',mode,score:score.wpm,
       won:score.accuracy>=95 && final.cursor>0,duration:ms,moves:final.hits+final.misses,personalBest:false,
-      data:{...score,best:final.best,misses:final.misses,review:final.review,samples:[...samples,score.wpm]},timestamp:Date.now()})
+      data:{...score,errors:final.errors,pace,best:final.best,misses:final.misses,review:final.review,samples:[...samples,score.wpm]},timestamp:Date.now()})
   }
   const tick=useEffectEvent(()=>{
     const now=Date.now()
@@ -106,7 +120,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     <header className="flex items-center justify-between gap-2 flex-wrap">
       <h2 className="font-black text-xl tracking-tight"><span>✦</span> {race?'Live race':'Type Orbit'}</h2>
       <div className="flex items-center gap-2">
-        <button aria-pressed={quiet} onClick={()=>setQuiet(!quiet)}>{quiet?'Show dashboard':'Quiet mode'}</button>
+        <button aria-pressed={quiet} onClick={()=>{setQuiet(!quiet);document.querySelector<HTMLInputElement>('.type-window input')?.focus({preventScroll:true})}}>{quiet?'Show dashboard':'Quiet mode'}</button>
         {!race&&!started&&<Link to="/room/create?game=typing">Race friends ↗</Link>}
       </div>
     </header>
@@ -122,6 +136,10 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
         <button aria-pressed={setup.punctuation} onClick={()=>change({punctuation:!setup.punctuation})}>! ?</button>
         <button aria-pressed={setup.numbers} onClick={()=>change({numbers:!setup.numbers})}>123</button>
       </>}
+      <select aria-label="Pace target" value={goal} onChange={e=>setGoal(Number(e.target.value))}>
+        {[15,30,45,60,90,120].map(speed=><option key={speed} value={speed}>Pace · {speed} WPM</option>)}
+        {!!best && <option value={0}>My best · {best} WPM</option>}
+      </select>
       <button onClick={()=>change({})}>Shuffle ↻</button>
     </div>}
     {!spectator&&<>
@@ -135,8 +153,12 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
         </>}
       </div>
       <div className="flight"><div style={{width:progress*100+'%'}}>{!quiet&&<b>🚀</b>}</div></div>
+      {!race&&!quiet&&<div className="flex items-center justify-between gap-2 mb-3 text-xs font-bold text-slate-300">
+        <span>👻 {pace} WPM · {started ? Math.abs(delta)+' keys '+(delta>=0?'ahead':'behind') : 'Pace guide'}</span>
+        <span>{best?'Best · '+best+' WPM':'First run in this mode'}</span>
+      </div>}
       {count>0?<div className="text-center text-6xl font-black p-12">{count}</div>:done?<p className="p-6 text-center">Finished · {wpm} WPM · {accuracy}% accuracy</p>:
-        <TypingArea text={text} cursor={run.cursor} wrong={run.wrong} locked={isPaused} quiet={quiet} press={press}/>}
+        <TypingArea ghost={!quiet && !race && started ? ghost : -1} errors={run.errors} text={text} cursor={run.cursor} wrong={run.wrong} locked={isPaused} quiet={quiet} press={press}/>}
       {!quiet&&!done&&<p className="text-center text-xs text-slate-300 mt-4">{run.combo>=25?'Smooth flying! Keep a steady rhythm.':'Retry a missed letter to move on. Each mistake counts toward accuracy.'}</p>}
     </>}
     {race&&<TypingLeaderboard players={players} myPlayerId={player?.id} maxDisplay={15}/>}

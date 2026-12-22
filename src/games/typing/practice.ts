@@ -17,14 +17,16 @@ export function passage(pack:Pack, review:string[], count:number, symbols:boolea
   }).join(' ')
 }
 export function newRun() {
-  return {cursor:0, hits:0, misses:0, combo:0, best:0, wrong:false, review:[] as string[]}
+  return {cursor:0, hits:0, misses:0, combo:0, best:0, wrong:false, errors:{} as Record<string,number>, review:[] as string[]}
 }
 export function strike(run:ReturnType<typeof newRun>, text:string, key:string) {
   if(key==='Backspace') return {...run,cursor:Math.max(0,run.cursor-Number(!run.wrong)),wrong:false,combo:0}
   if(key!==text[run.cursor]) {
     const i = text[run.cursor]===' ' ? run.cursor-1 : run.cursor
     const word = text.slice(0,i+1).split(' ').pop()! + text.slice(i+1).split(' ')[0]
-    return {...run,wrong:true,combo:0,misses:run.misses+1,review:[...new Set([word,...run.review])].slice(0,20)}
+    const target=text[run.cursor].toLowerCase()
+    const errors={...run.errors,[target]:(run.errors[target]??0)+1}
+    return {...run,errors,wrong:true,combo:0,misses:run.misses+1,review:[...new Set([word,...run.review])].slice(0,20)}
   }
   return {...run, cursor:run.cursor+1,hits:run.hits+1,combo:run.combo+1,best:Math.max(run.best,run.combo+1),wrong:false}
 }
