@@ -49,6 +49,7 @@ class InputManagerImpl {
   private previousGamepadButtons: boolean[] = [];
   private customKeyMap: Record<string, LogicalAction> = {};
   private enabled = false;
+  private target: Document | HTMLElement = document;
 
   /**
    * Start listening for input events on the given element (or document).
@@ -57,7 +58,7 @@ class InputManagerImpl {
     if (this.enabled) return;
     this.enabled = true;
 
-    const target = element || document;
+    const target = this.target = element || document;
 
     target.addEventListener('keydown', this.handleKeyDown as EventListener);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
@@ -71,7 +72,7 @@ class InputManagerImpl {
   stop(): void {
     this.enabled = false;
 
-    document.removeEventListener('keydown', this.handleKeyDown as EventListener);
+    this.target.removeEventListener('keydown', this.handleKeyDown as EventListener);
     window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
 
     if (this.gamepadAnimFrame !== null) {
@@ -126,6 +127,11 @@ class InputManagerImpl {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.target instanceof HTMLElement) {
+      if (e.target.isContentEditable || e.target.closest('input, textarea, select')) return;
+      if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a, summary, [role="button"]')) return;
+    }
     // Check custom map first, then default
     const action = this.customKeyMap[e.key] || KEYBOARD_MAP[e.key];
     if (!action) return;
@@ -155,6 +161,10 @@ class InputManagerImpl {
       const gamepads = navigator.getGamepads?.();
       if (!gamepads) return;
 
+      if (!gamepads.some(Boolean)) {
+        this.gamepadAnimFrame = null;
+        return;
+      }
       for (const gamepad of gamepads) {
         if (!gamepad) continue;
         this.processGamepad(gamepad);

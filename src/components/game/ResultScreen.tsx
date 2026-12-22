@@ -192,7 +192,7 @@ export function ResultScreen({ game, result, isPersonalBest, xpGained = 0, onPla
   return (
     <>
       <Confetti active={showConfetti} />
-      <div className="fixed inset-0 z-50 bg-surface-base/90 backdrop-blur-md flex items-center justify-center p-4 animate-[fade-in_0.2s_ease-out]">
+      <div className="fixed inset-0 z-[90] bg-surface-base/90 backdrop-blur-md flex items-center justify-center p-4 animate-[fade-in_0.2s_ease-out]">
         <div className="w-full max-w-sm bg-surface-raised border border-border-default rounded-2xl max-h-[92dvh] overflow-y-auto animate-[scale-in_0.3s_ease-out] text-center">
           <div className="p-6">
             <ResultSummary result={safeResult} game={game} isPersonalBest={isPersonalBest} />

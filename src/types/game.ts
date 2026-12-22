@@ -142,6 +142,7 @@ export interface GameComponentProps {
   onScoreUpdate: (score: number) => void;
   onPause: () => void;
   onResume: () => void;
+  onMenu?: () => void;
   isPaused: boolean;
   multiplayerState?: any;
   multiplayerRole?: 'player1' | 'player2' | 'spectator' | string;

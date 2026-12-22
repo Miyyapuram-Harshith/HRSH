@@ -280,7 +280,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
 
-    animFrame.current = requestAnimationFrame(draw);
+    if (!state.gameOver) animFrame.current = requestAnimationFrame(draw);
   }, [primaryColor, secondaryColor, skin, eyeStyle, headStyle, trail]);
 
   const startGameLoop = useCallback(() => {
@@ -300,14 +300,19 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
     onGameStart();
     onScoreUpdate(0);
     setStarted(true);
+  }, [spawnFood, onGameStart, onScoreUpdate, activeModifiers]);
+
+  useEffect(() => {
+    if (!started || isPaused) return;
     render();
-  }, [spawnFood, onGameStart, onScoreUpdate, render, activeModifiers]);
+    return () => cancelAnimationFrame(animFrame.current);
+  }, [started, isPaused, render]);
 
   // Input handling
   useEffect(() => {
     const unsubscribe = InputManager.subscribe((event) => {
       const state = gameState.current;
-      if (!state.gameStarted && !started) return;
+      if (isPaused || (!state.gameStarted && !started)) return;
       if (state.gameOver) return;
 
       const opposite: Record<Direction, Direction> = {
@@ -325,7 +330,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
             ? state.inputBuffer[state.inputBuffer.length - 1] 
             : state.direction;
 
-          if (opposite[newDir] !== lastDir && newDir !== lastDir) {
+          if (state.inputBuffer.length < 2 && opposite[newDir] !== lastDir && newDir !== lastDir) {
             state.inputBuffer.push(newDir);
           }
       }
@@ -336,7 +341,7 @@ function SnakeGame({ mode, onGameStart, onGameEnd, onScoreUpdate, isPaused }: Ga
       unsubscribe();
       InputManager.stop();
     };
-  }, [started]);
+  }, [started, isPaused]);
 
   // Pause/resume
   useEffect(() => {

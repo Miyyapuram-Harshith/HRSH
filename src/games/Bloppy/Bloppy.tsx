@@ -869,7 +869,7 @@ const CSS = `
 .big.gold{--sh:#c47a06;--glow:rgba(255,170,30,.45);background:linear-gradient(180deg,#ffe27a,#ffb020)}
 .big.gray{--sh:#8b86a8;--glow:rgba(0,0,0,.12);background:linear-gradient(180deg,#d7d3ea,#b4afd0)}
 .big.sm{font-size:clamp(16px,4.6vw,19px);padding:10px 14px;border-radius:16px}
-.big.pulse{animation:pulse 1.3s ease-in-out infinite}
+.big.pulse{outline:3px solid #ffffff55;outline-offset:3px}
 .dot{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#ff3b6b;color:#fff;font-size:11px;line-height:18px;text-align:center;border:2px solid #fff;animation:pulse 1s infinite}
 
 /* ---------- HOME ---------- */
@@ -960,7 +960,7 @@ const CSS = `
 .pwb{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 2px 5px;border-radius:18px;background:var(--card);box-shadow:0 5px 0 rgba(0,0,0,.12);color:var(--ink);font-size:12px;font-weight:700;transition:transform .1s}
 .pwb:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.12)}
 .pwb i{font-style:normal;font-size:clamp(22px,7vw,30px);line-height:1.1}
-.pwb.on{background:#ffe27a;animation:pulse .7s infinite}
+.pwb.on{background:#ffe27a;outline:3px solid white}
 .pwb .n{position:absolute;top:-6px;right:-3px;min-width:22px;height:22px;border-radius:99px;background:#ff4f9a;color:#fff;font-size:13px;line-height:22px;border:2px solid #fff}
 .pwb .n.z{background:#ffb020}
 
@@ -1312,6 +1312,7 @@ export function Bloppy({
   isPaused,
   onPause,
   onResume,
+  onMenu,
   adSlot,
 }: BloppyProps = {}) {
   const [save, setSave] = useState<Save | null>(null);
@@ -1400,13 +1401,11 @@ export function Bloppy({
       const l = document.createElement("link");
       l.rel = "stylesheet";
       l.href = "https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap";
-      document.head.appendChild(l);
+      if (!document.querySelector(`link[href="${l.href}"]`)) document.head.appendChild(l);
     } catch {
       /* ignore */
     }
-    if (!s.seenHelp) later(() => setModal("help"), 400);
-    else if (s.lastClaim !== todayStr()) later(() => setModal("reward"), 700);
-  }, [later]);
+  }, []);
 
   useEffect(() => {
     saveRef.current = save;
@@ -1721,7 +1720,7 @@ export function Bloppy({
           mode: r.mode,
           score: r.score,
           won: r.mode === "daily" ? r.goalDone : r.score > 0,
-          duration: Math.max(1, Math.round((Date.now() - (runStartTime.current || Date.now())) / 1000)),
+          duration: Math.max(1, Date.now() - runStartTime.current),
           moves: r.moves,
           personalBest: newBest,
           data: { lines: r.lines, maxCombo: r.maxCombo, level: s.level },
@@ -2008,6 +2007,7 @@ export function Bloppy({
     runRef.current = nr;
     setRun(nr);
     overTimer.current = false;
+    onGameStart?.();
     const id = idc.current++;
     setFx((f) => [...f, { id, cells: clr }]);
     later(() => setFx((f) => f.filter((x) => x.id !== id)), 1200);
@@ -2227,11 +2227,6 @@ export function Bloppy({
   };
   const closeModal = () => {
     if (modal === "help") updateSave((s) => ({ ...s, seenHelp: true }));
-    if (modal === "help" && saveRef.current && saveRef.current.lastClaim !== todayStr() && screen === "home") {
-      setModal(null);
-      later(() => setModal("reward"), 350);
-      return;
-    }
     setModal(null);
     setRewardGot(null);
   };
@@ -2606,7 +2601,7 @@ export function Bloppy({
               <button className="big green" onClick={() => { sfx.tap(); onResume?.(); setModal(null); }}>▶ Resume</button>
               <div className="row2">
                 <button className="big blue sm" onClick={() => startGame(run?.mode || "classic")}>↻ Restart</button>
-                <button className="big gray sm" onClick={() => { sfx.tap(); setModal(null); setScreen("home"); setBombMode(false); }}>🏠 Home</button>
+                <button className="big gray sm" onClick={() => { sfx.tap(); onMenu?.(); setModal(null); setScreen("home"); setBombMode(false); }}>🏠 Home</button>
               </div>
               <button className="big gray sm" onClick={() => setModal("settings")}>⚙️ Settings</button>
             </div>

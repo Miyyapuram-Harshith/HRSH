@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffectEvent, useEffect, useRef, useState, useCallback } from 'react';
 import type { GameComponentProps, GameResult } from '../../types/game';
 
 // ============================================================
@@ -305,6 +305,7 @@ export function BallSmash({
   isPaused,
   onPause,
   onResume,
+  onMenu,
 }: Partial<GameComponentProps> = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<HTMLDivElement>(null);
@@ -771,8 +772,7 @@ export function BallSmash({
     G.firstHint = false;
     setMode('play');
     sfx.current.launch();
-    onGameStart?.();
-  }, [curSpeed, setMode, onGameStart]);
+  }, [curSpeed, setMode]);
 
   const levelClear = useCallback(() => {
     const G = gameStateRef.current;
@@ -828,7 +828,7 @@ export function BallSmash({
       mode: settingsRef.current.diff,
       score: G.score,
       won: false,
-      duration: Math.round(G.time),
+      duration: Math.round(G.time * 1000),
       moves: G.level,
       personalBest: G.newBest,
       data: { level: G.level, score: G.score },
@@ -1664,17 +1664,19 @@ export function BallSmash({
     P.w = d.paddle;
     P.x = P.tx = W / 2;
     buildLevel(1);
+    onGameStart?.();
     readyBall();
     showScreen(null);
     onScoreUpdate?.(0);
-  }, [audio, commitBest, clearAll, resetFx, buildLevel, readyBall, showScreen, onScoreUpdate]);
+  }, [audio, commitBest, clearAll, resetFx, buildLevel, readyBall, showScreen, onScoreUpdate, onGameStart]);
 
   const goMenu = useCallback(() => {
     commitBest();
     clearAll();
     setMode('menu');
     showScreen('menu');
-  }, [commitBest, clearAll, setMode, showScreen]);
+    onMenu?.();
+  }, [commitBest, clearAll, setMode, showScreen, onMenu]);
 
   const pause = useCallback(() => {
     const G = gameStateRef.current;
@@ -1845,45 +1847,34 @@ export function BallSmash({
   // Sync external pause prop if provided
   useEffect(() => {
     if (isPaused === undefined) return;
-    if (isPaused && gameStateRef.current.mode === 'play') {
+    if (isPaused && gameStateRef.current.mode !== 'pause') {
       pause();
     } else if (!isPaused && gameStateRef.current.mode === 'pause') {
       resume();
     }
   }, [isPaused, pause, resume]);
 
-  // Main game loop (RAF)
-  useEffect(() => {
-    let rafId: number;
-    let last = 0;
-
-    const frame = (ts: number) => {
-      rafId = requestAnimationFrame(frame);
-      if (!last) last = ts;
-      const dt = Math.min(0.033, Math.max(0, (ts - last) / 1000));
-      last = ts;
-      timeRef.current += dt;
-
-      if (gameStateRef.current.mode !== 'pause') {
-        gameStateRef.current.time += dt;
-        if (
-          gameStateRef.current.mode === 'ready' ||
-          gameStateRef.current.mode === 'play' ||
-          gameStateRef.current.mode === 'clear'
-        ) {
-          gameUpdate(dt);
-        }
-        fxUpdate(dt);
-      }
-      render(dt);
-    };
-
-    rafId = requestAnimationFrame(frame);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-    };
+  // Keep a single frame loop alive across score and HUD updates.
+  const advanceFrame = useEffectEvent((dt: number) => {
+    timeRef.current += dt;
+    const state = gameStateRef.current;
+    if (state.mode !== 'pause') {
+      state.time += dt;
+      if (state.mode === 'ready' || state.mode === 'play' || state.mode === 'clear') gameUpdate(dt);
+      fxUpdate(dt);
+    }
+    render(dt);
   });
+  useEffect(() => {
+    let last = performance.now();
+    const frame = (ts: number) => {
+      advanceFrame(Math.min(0.033, Math.max(0, (ts - last) / 1000)));
+      last = ts;
+      rafId = requestAnimationFrame(frame);
+    };
+    let rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   // Window resize & layout lifecycle listeners
   useEffect(() => {
@@ -2037,6 +2028,7 @@ export function BallSmash({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const k = e.key;
+      if ((k === ' ' || k === 'Enter') && e.target instanceof Element && e.target.closest('button, a, input, select')) return;
       keysRef.current.add(k);
       audio();
       if (k === ' ' || k === 'Enter') {

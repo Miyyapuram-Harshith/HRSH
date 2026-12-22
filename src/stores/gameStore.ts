@@ -54,7 +54,7 @@ export const useGameStore = create<GameStore>((set) => ({
     }),
 
   updateScore: (score: number) =>
-    set({ score }),
+    set(state => state.score === score ? state : { score }),
 
   pauseGame: () =>
     set({ status: 'paused', isPaused: true }),

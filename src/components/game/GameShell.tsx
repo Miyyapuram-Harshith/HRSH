@@ -20,12 +20,20 @@ interface GameShellProps {
     isPaused: boolean;
     onPause: () => void;
     onResume: () => void;
+    onMenu: () => void;
   }) => ReactNode;
 }
 
 export function GameShell({ game, onQuit, children }: GameShellProps) {
   const navigate = useNavigate();
-  const { player, updateStreak } = usePlayerStore();
+  const playerId = usePlayerStore(s=>s.player?.id);
+  const updateStreak = usePlayerStore(s=>s.updateStreak);
+  const embedded = game.id === 'ball-smash' || game.id === 'bloppy';
+  // Invalidate pending score saves when a new game replaces their result screen.
+  const [round] = useState(() => {
+    let id = 0;
+    return { next: () => ++id, current: () => id };
+  });
   const {
     status, score, isPaused, lastResult, wasPersonalBest,
     startGame, updateScore, pauseGame, resumeGame, endGame, resetGame, addAchievement,
@@ -35,6 +43,7 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
   const [showQuitConfirm, setShowQuitConfirm] = useState(false);
   const [xpGained, setXpGained] = useState(0);
   const [gameKey, setGameKey] = useState(0);
+  useEffect(() => { window.scrollTo(0, 0); }, [gameKey]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Timer
@@ -58,23 +67,29 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
   };
 
   const handleGameStart = useCallback(() => {
+    round.next();
+    setShowQuitConfirm(false);
     startGame(game.id);
     setElapsed(0);
     AnalyticsEngine.track('GAME_START', { gameId: game.id });
-  }, [game.id, startGame]);
+  }, [game.id, startGame, round]);
 
   const handleGameEnd = useCallback(async (rawResult: GameResult) => {
-    if (!player) return;
+    if (!playerId) return;
+    const id = round.current();
 
     try {
-      const { normalizedResult: result, isPersonalBest } = await ScoreEngine.recordResult(player.id, rawResult);
-      endGame(result, isPersonalBest);
+      const { normalizedResult: result, isPersonalBest } = await ScoreEngine.recordResult(playerId, rawResult);
+      if (id === round.current()) {
+        endGame(result, isPersonalBest);
+        setShowResult(!embedded);
+      }
 
       // Calculate XP
       let xp = 10; // base
       if (result.won) xp += 15;
       xp += Math.floor((result.score || 0) / 100);
-      setXpGained(xp);
+      if (id === round.current()) setXpGained(xp);
 
       // Update streak
       try {
@@ -92,9 +107,9 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
       } as const;
 
       try {
-        const unlocked = await AchievementEngine.processEvent(player.id, eventParams);
-        await LeagueEngine.processEvent(player.id, eventParams);
-        await QuestEngine.processEvent(player.id, eventParams);
+        const unlocked = await AchievementEngine.processEvent(playerId, eventParams);
+        await LeagueEngine.processEvent(playerId, eventParams);
+        await QuestEngine.processEvent(playerId, eventParams);
 
         for (const achievement of unlocked) {
           addAchievement(achievement);
@@ -104,15 +119,15 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
       }
 
       AnalyticsEngine.track('GAME_FINISH', { gameId: game.id, score: result.score, won: result.won });
-      setShowResult(true);
     } catch (err) {
+      if (id !== round.current()) return;
       console.error("Result processing failed:", err);
       // Fallback: at least show result screen with raw data normalized locally
       const fallbackResult = ScoreEngine.normalizeGameResult(rawResult);
       endGame(fallbackResult, false);
-      setShowResult(true);
+      setShowResult(!embedded);
     }
-  }, [player, game.id, endGame, updateStreak, addAchievement]);
+  }, [round, playerId, embedded, game.id, endGame, updateStreak, addAchievement]);
 
   const handleScoreUpdate = useCallback((newScore: number) => {
     updateScore(newScore);
@@ -128,12 +143,14 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
   }, [resumeGame]);
 
   const handlePlayAgain = useCallback(() => {
+    round.next();
+    setShowQuitConfirm(false);
     setShowResult(false);
     setElapsed(0);
     setXpGained(0);
     setGameKey(k => k + 1);
     resetGame();
-  }, [resetGame]);
+  }, [resetGame, round]);
 
   const handleQuit = useCallback(() => {
     resetGame();
@@ -147,18 +164,18 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
   // Keyboard pause
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && status === 'playing') {
-        handlePause();
-      }
+      if (e.key !== 'Escape' || e.repeat || embedded) return;
+      if (isPaused) handleResume();
+      else if (status === 'playing') handlePause();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [status, handlePause]);
+  }, [status, isPaused, embedded, handlePause, handleResume]);
 
   // Cleanup on unmount
   useEffect(() => {
-    return () => resetGame();
-  }, [resetGame]);
+    return () => { round.next(); resetGame(); };
+  }, [resetGame, round]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -201,7 +218,7 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
           )}
 
           {/* Pause */}
-          {status === 'playing' && (
+          {!embedded && status === 'playing' && (
             <button
               onClick={handlePause}
               className="w-8 h-8 rounded-lg bg-surface-overlay hover:bg-surface-hover flex items-center justify-center transition-colors text-sm active-press"
@@ -215,7 +232,7 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
 
       {/* Game Area */}
       <div className="relative">
-        <div key={gameKey}>
+        <div key={gameKey} inert={showQuitConfirm || (!embedded && (isPaused || showResult))}>
           {children({
             onGameStart: handleGameStart,
             onGameEnd: handleGameEnd,
@@ -223,12 +240,13 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
             isPaused,
             onPause: handlePause,
             onResume: handleResume,
+            onMenu: handlePlayAgain,
           })}
         </div>
 
         {/* Pause Overlay */}
-        {isPaused && (
-          <div className="absolute inset-0 bg-surface-base/80 backdrop-blur-sm rounded-xl flex items-center justify-center z-10 animate-[fade-in_0.15s_ease-out]">
+        {isPaused && !embedded && !showQuitConfirm && (
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-surface-base/90 rounded-xl flex items-center justify-center z-[90] animate-[fade-in_0.15s_ease-out]">
             <div className="text-center space-y-4 animate-[scale-in_0.2s_ease-out]">
               <h2 className="text-xl font-bold">Paused</h2>
               <div className="text-text-muted text-sm font-mono tabular-nums mb-2">
@@ -260,14 +278,14 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
         )}
 
         {/* Quit confirmation overlay */}
-        {showQuitConfirm && !isPaused && (
-          <div className="absolute inset-0 bg-surface-base/80 backdrop-blur-sm rounded-xl flex items-center justify-center z-10 animate-[fade-in_0.15s_ease-out]">
+        {showQuitConfirm && (
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-surface-base/90 rounded-xl flex items-center justify-center z-[90] animate-[fade-in_0.15s_ease-out]">
             <div className="text-center space-y-4 animate-[scale-in_0.2s_ease-out]">
               <h2 className="text-lg font-bold">Quit Game?</h2>
               <p className="text-text-muted text-sm">Your progress will be lost.</p>
               <div className="flex gap-2">
                 <button
-                  onClick={() => { setShowQuitConfirm(false); handleResume(); }}
+                  autoFocus onClick={handleResume}
                   className="px-5 py-2 bg-surface-overlay hover:bg-surface-hover rounded-xl text-sm font-medium transition-colors"
                 >
                   Cancel
