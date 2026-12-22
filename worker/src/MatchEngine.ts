@@ -3,6 +3,9 @@ import { Chess } from 'chess.js';
 export class MatchEngine {
   static initialize(gameId: string, settings: any, activePlayers: any[]) {
     const playerIds = activePlayers.map(p => p.id);
+    if (gameId === 'hrsh-karts' || gameId === 'puff-patrol') {
+      return { players: playerIds, seed: Date.now() >>> 0, startTime: Date.now()+3000, duration:45 }
+    }
     if (gameId === 'tic-tac-toe') {
       return {
         board: Array(9).fill(null),
@@ -691,7 +694,7 @@ export class MatchEngine {
         return { updated: true, matchEnded: true };
       }
       return { updated: false, matchEnded: false };
-    } else if (gameId === 'typing') {
+    } else if (['typing','hrsh-karts','puff-patrol'].includes(gameId)) {
       return { updated: false, matchEnded: false };
     } else {
       if (gameState && gameState.players) {

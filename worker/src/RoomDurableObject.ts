@@ -465,7 +465,7 @@ export class RoomDurableObject {
       case 'MATCH_PROGRESS':
       case 'MATCH_FINISHED': {
         if (this.status !== 'PLAYING' && this.status !== 'FINISHING') break;
-        if (this.settings?.gameId !== 'typing' || player.isSpectator || player.finished ||
+        if (!this.isRace() || player.isSpectator || player.finished ||
             Date.now() < this.gameState.startTime) break;
         const { progress, liveMetricValue } = msg.payload ?? {};
         if (!Number.isFinite(progress) || progress < 0 || progress > 1 ||
@@ -560,6 +560,10 @@ export class RoomDurableObject {
     }
   }
 
+  private isRace() {
+    return ['typing','hrsh-karts','puff-patrol'].includes(this.settings?.gameId ?? '');
+  }
+
   private startGame() {
     this.status = 'PLAYING';
     
@@ -590,7 +594,7 @@ export class RoomDurableObject {
           this.broadcastState();
         }
       }, 1000);
-    } else if (this.settings?.gameId === 'typing') {
+    } else if (this.isRace()) {
       if (this.progressTickTimer) clearInterval(this.progressTickTimer);
       this.progressTickTimer = setInterval(() => this.tickProgressBroadcast(), 500);
       
@@ -770,7 +774,7 @@ export class RoomDurableObject {
             clearInterval(this.gameTickTimer);
             this.gameTickTimer = null;
           }
-        } else if (this.settings?.gameId === 'typing') {
+        } else if (this.isRace()) {
           player.finished = true;
           this.checkMatchEnd();
         }
