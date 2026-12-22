@@ -1,9 +1,11 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import type { racerPositions } from './positions'
+import { RaceCursors } from './RaceCursors'
+import { memo, useMemo, useLayoutEffect, useRef, useState } from 'react'
 import { usePlayerStore } from '../../stores/playerStore'
 
-type Props = {ghost:number,errors:Record<string,number>,text:string,cursor:number,wrong:boolean,locked:boolean,quiet:boolean,press:(key:string)=>void}
+type Props = {racers?:ReturnType<typeof racerPositions>,watching?:boolean,ghost:number,errors:Record<string,number>,text:string,cursor:number,wrong:boolean,locked:boolean,quiet:boolean,press:(key:string)=>void}
 
-export const TypingArea = memo(function TypingArea({ghost,errors,text,cursor,wrong,locked,quiet,press}:Props) {
+export const TypingArea = memo(function TypingArea({racers,watching,ghost,errors,text,cursor,wrong,locked,quiet,press}:Props) {
   const input=useRef<HTMLInputElement>(null)
   const active=useRef<HTMLSpanElement>(null)
   const viewport=useRef<HTMLDivElement>(null)
@@ -17,21 +19,40 @@ export const TypingArea = memo(function TypingArea({ghost,errors,text,cursor,wro
     if(!locked && matchMedia('(pointer:fine)').matches) input.current?.focus({preventScroll:true})
   },[locked,text])
   useLayoutEffect(()=>{
+    const box=viewport.current
+    if(!box)return
+    const follow=()=>{
+      const caret=active.current
+      if(caret) box.scrollTop=Math.max(0,caret.offsetTop-box.clientHeight/3)
+    }
+    const resize=new ResizeObserver(follow)
+    resize.observe(box)
+    return ()=>resize.disconnect()
+  },[text])
+  useLayoutEffect(()=>{
     const box=viewport.current, caret=active.current
     if(box && caret) box.scrollTop=Math.max(0,caret.offsetTop-box.clientHeight/3)
   },[cursor,text])
+  const caretStyle=options?.caretStyle??'line'
+  const letters=useMemo(()=>visible.split('').map((char,i)=>{
+    const n=start+i
+    return <span key={n} ref={n===cursor?active:null}
+      className={(n<cursor?'ink':n===cursor&&!watching?'current '+caretStyle:'')+(n===ghost?' pace-caret':'')}>
+      {char===' ' && n===cursor && !watching?'·':char}
+    </span>
+  }),[visible,start,cursor,ghost,caretStyle,watching])
+  function tapKey(key:string) {
+    if(matchMedia('(pointer:fine)').matches) input.current?.focus({preventScroll:true})
+    press(key)
+  }
   const label=next===' '?'Space':next
   return <>
     <div className={'type-window '+(wrong?'miss ':'')+(font==='serif'?'font-serif':font==='sans'?'font-sans':'font-mono')}>
-      <div ref={viewport} className="passage" aria-hidden="true">
-        {visible.split('').map((char,i)=>{
-          const n=start+i
-          return <span key={n} ref={n===cursor?active:null}
-            className={(n<cursor?'ink':n===cursor?'current '+(options?.caretStyle??'line'):'')+(n===ghost?' pace-caret':'')}>
-            {char===' ' && n===cursor?'·':char}
-          </span>
-        })}
+      <div className={racers?'race-lines':undefined}>
+        <div ref={viewport} className="passage" aria-hidden="true">{letters}</div>
+        {racers && <RaceCursors racers={racers} viewport={viewport} start={start} cursor={cursor}/>}
       </div>
+      {!watching && <>
       <input ref={input} aria-label="Type the passage" aria-describedby="next-letter" disabled={locked}
         onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
         value={text.slice(0,cursor)} onChange={e=>{
@@ -48,12 +69,24 @@ export const TypingArea = memo(function TypingArea({ghost,errors,text,cursor,wro
         autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
         className="absolute inset-0 w-full h-full opacity-0 cursor-text text-base" />
       <div id="next-letter" className="text-sm font-semibold mt-3">
-        {locked?'':!focused?'Tap the passage to focus':wrong?'Try again · '+label:cursor===0?'Start typing · '+label:quiet?'':'Next · '+label}
+        {locked?'':wrong?'Try again · '+label:!focused?(quiet?'Tap the passage to focus':'Tap the passage or use the keys below'):cursor===0?'Start typing · '+label:quiet?'':'Next · '+label}
       </div>
+      </>}
     </div>
-    {!quiet && <div className="key-map" aria-hidden="true">
-      {['1234567890','qwertyuiop','asdfghjkl','zxcvbnm,.!?',' '].map(row=>
-        <div key={row}>{row.split('').map(key=><kbd key={key} className={next?.toLowerCase()===key?'lit':errors[key]?'tricky':''}>{key===' '?'space':key}</kbd>)}</div>)}
+    {!watching && !quiet && <div className="key-map" role="group" aria-label="On-screen keyboard">
+      {['1234567890','qwertyuiop','asdfghjkl','zxcvbnm,.','!? '].map(row=>
+        <div key={row}>
+          {row.split('').map(key=>{
+            const char=next && /[A-Z]/.test(next)?key.toUpperCase():key
+            return <button type="button" key={key} disabled={locked}
+              aria-label={key===' '?'Space':'Type '+char}
+              className={next===char?'lit':errors[key]?'tricky':''}
+              onMouseDown={e=>e.preventDefault()}
+              onClick={()=>tapKey(char)}>{key===' '?'space':char}</button>
+          })}
+          {row.endsWith(' ') && <button type="button" disabled={locked} aria-label="Backspace"
+            onMouseDown={e=>e.preventDefault()} onClick={()=>tapKey('Backspace')}>⌫</button>}
+        </div>)}
     </div>}
   </>
 })

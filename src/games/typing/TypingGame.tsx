@@ -1,4 +1,6 @@
-import {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react'
+import {racerPositions} from './positions'
+import {RaceKey} from './RaceCursors'
+import {useMemo, useCallback, useEffect, useEffectEvent, useRef, useState} from 'react'
 import {ScoreEngine} from '../../engine/ScoreEngine'
 import {Link} from 'react-router-dom'
 import type {GameComponentProps} from '../../types/game'
@@ -44,17 +46,28 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
       .then(pb=>{if(active) setRecord({mode,score:pb?.score??0})}).catch(()=>{})
     return ()=>{active=false}
   },[mode,player,race])
-  const [run,setRun]=useState(newRun)
-  const [elapsed,setElapsed]=useState(0)
+  // On rejoin the server still knows the last accepted position.
+  const self = race ? players.find(p=>p.id===player?.id) : undefined
+  const [run,setRun]=useState(()=> {
+    const cursor = Math.round((self?.progress ?? 0) * (race?.challenge?.length ?? 0))
+    return {...newRun(),cursor,hits:cursor}
+  })
+  const [elapsed,setElapsed]=useState(()=>self?.finished ? Math.min(race.duration*1000,Date.now()-race.startTime) : 0)
   const [samples,setSamples]=useState<number[]>([])
-  const [done,setDone]=useState(false)
-  const clock=useRef({base:0,pausedAt:0,finished:false,lastReport:0})
+  const [done,setDone]=useState(!!self?.finished)
+  const clock=useRef({base:0,pausedAt:0,finished:false,lastReport:0,lastCursor:0,lastWpm:0})
   const [started,setStarted]=useState(!!race)
-  const [count,setCount]=useState(race?2:0)
+  const [count,setCount]=useState(race&&!self?.finished?2:0)
   const text:string=race?.challenge??solo
   const deadline=race?race.duration*1000:setup.mode==='time'?setup.amount*1000:Infinity
   const spectator=multiplayerRole==='spectator'
-  const {wpm,accuracy}=stats(run,elapsed)
+  const racers=useMemo(()=>race ? racerPositions(players,player?.id,text.length) : undefined,
+    [race,players,player?.id,text.length])
+  const leader=racers?.reduce((pos,p)=>p.offline||p.finished?pos:Math.max(pos,p.position),0)??0
+  const [following,setFollowing]=useState('')
+  const watched=racers?.find(p=>p.id===following&&!p.offline&&!p.finished)
+  const {wpm:localWpm,accuracy}=stats(run,elapsed)
+  const wpm=self?.finished ? self.liveMetricValue ?? localWpm : localWpm
   const remaining=Math.ceil((deadline-elapsed)/1000)
   const fraction=run.cursor/text.length
   const progress=race||setup.mode==='words'?fraction:elapsed/deadline
@@ -85,6 +98,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
       won:score.accuracy>=95 && final.cursor>0,duration:ms,moves:final.hits+final.misses,personalBest:false,
       data:{...score,errors:final.errors,pace,best:final.best,misses:final.misses,review:final.review,samples:[...samples,score.wpm]},timestamp:Date.now()})
   },[spectator,race,onMatchFinished,text.length,onGameEnd,mode,pace,samples])
+  const interval=race?60:100
   const tick=useEffectEvent(()=>{
     const now=Date.now()
     const c=clock.current
@@ -92,10 +106,14 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     setCount(Math.max(0,Math.ceil(-ms/1000)))
     if(ms<0||c.finished)return
     if(ms>=deadline) return finish(run,deadline)
-    setElapsed(ms)
+    // Keep the cursor channel fast without repainting the dashboard on every idle tick.
+    if(!race || run.cursor!==c.lastCursor || Math.floor(ms/1000)!==Math.floor(elapsed/1000)) setElapsed(ms)
     const speed=stats(run,ms).wpm
     if(ms>=(samples.length+1)*1000) setSamples(old=>[...old,speed])
-    if(now-c.lastReport>=250) {
+    const moved=run.cursor!==c.lastCursor
+    if(race ? moved || (now-c.lastReport>=1000 && speed!==c.lastWpm) : now-c.lastReport>=250) {
+      c.lastCursor=run.cursor
+      c.lastWpm=speed
       c.lastReport=now
       if(race)onMatchProgress?.(fraction,speed)
       else onScoreUpdate(speed)
@@ -106,9 +124,9 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     const c=clock.current
     if(isPaused){ c.pausedAt=Date.now(); return }
     if(c.pausedAt){ c.base+=Date.now()-c.pausedAt; c.pausedAt=0 }
-    const timer=setInterval(tick,100)
+    const timer=setInterval(tick,interval)
     return ()=>clearInterval(timer)
-  },[started,isPaused,done,spectator])
+  },[started,isPaused,done,spectator,interval])
   const press=useCallback((key:string)=>{
     if(count||done||isPaused||spectator||(!started&&key==='Backspace'))return
     if(!started){
@@ -126,7 +144,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     <header className="flex items-center justify-between gap-2 flex-wrap">
       <h2 className="font-black text-xl tracking-tight"><span>✦</span> {race?'Live race':'Type Orbit'}</h2>
       <div className="flex items-center gap-2">
-        <button aria-pressed={quiet} onClick={()=>{setQuiet(!quiet);document.querySelector<HTMLInputElement>('.type-window input')?.focus({preventScroll:true})}}>{quiet?'Show dashboard':'Quiet mode'}</button>
+        {!spectator && <button aria-pressed={quiet} onClick={()=>{setQuiet(!quiet);document.querySelector<HTMLInputElement>('.type-window input')?.focus({preventScroll:true})}}>{quiet?'Show dashboard':'Quiet mode'}</button>}
         {!race&&!started&&<Link to="/room/create?game=typing">Race friends ↗</Link>}
       </div>
     </header>
@@ -166,9 +184,21 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
         <span>👻 {pace} WPM · {started ? Math.abs(delta)+' keys '+(delta>=0?'ahead':'behind') : 'Pace guide'}</span>
         <span>{best?'Best · '+best+' WPM':'First run in this mode'}</span>
       </div>}
+      {racers && <RaceKey racers={racers} cursor={run.cursor}/>}
       {count>0?<div className="text-center text-6xl font-black p-12">{count}</div>:done?<p className="p-6 text-center">Finished · {wpm} WPM · {accuracy}% accuracy</p>:
-        <TypingArea ghost={!quiet && !race && started ? ghost : -1} errors={run.errors} text={text} cursor={run.cursor} wrong={run.wrong} locked={isPaused} quiet={quiet} press={press}/>}
+        <TypingArea racers={racers} ghost={!quiet && !race && started ? ghost : -1} errors={run.errors} text={text} cursor={run.cursor} wrong={run.wrong} locked={isPaused} quiet={quiet} press={press}/>}
       {!quiet&&!done&&<p className="text-center text-xs text-slate-300 mt-4">{run.combo>=25?'Smooth flying! Keep a steady rhythm.':'Retry a missed letter to move on. Each mistake counts toward accuracy.'}</p>}
+    </>}
+    {spectator && racers && <>
+      <label className="my-3 flex items-center gap-2 text-sm">Follow
+        <select aria-label="Follow racer" value={watched?.id??''} onChange={e=>setFollowing(e.target.value)}>
+          <option value="">Leader</option>
+          {racers.filter(p=>!p.offline&&!p.finished).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <RaceKey racers={racers} cursor={null}/>
+      <TypingArea watching racers={racers} ghost={-1} errors={run.errors} text={text} cursor={watched?.position??leader}
+        wrong={false} locked quiet press={press}/>
     </>}
     {race&&<TypingLeaderboard players={players} myPlayerId={player?.id} maxDisplay={15}/>}
   </section>
