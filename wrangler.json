@@ -34,7 +34,8 @@
 		{
 			"binding": "DB",
 			"database_name": "hrsh-db",
-			"database_id": "8dc9bcf3-64d8-4640-91d3-939b21089b5d"
+			"database_id": "8dc9bcf3-64d8-4640-91d3-939b21089b5d",
+			"migrations_dir": "worker/migrations"
 		}
 	]
 }
