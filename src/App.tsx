@@ -58,7 +58,7 @@ export default function App() {
             <div className="w-8 h-8 border-2 border-hrsh-accent border-t-transparent rounded-full animate-spin" />
           </div>
         </div>
-      ) : showOnboarding ? (
+      ) : showOnboarding && !['/privacy','/terms','/about','/accessibility','/contact'].includes(location.pathname) ? (
         <Onboarding />
       ) : (
         <>

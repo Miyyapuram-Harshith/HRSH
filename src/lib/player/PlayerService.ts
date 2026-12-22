@@ -49,7 +49,10 @@ export class PlayerService {
       await db.settings.add(settings);
     }
     
-    // Sync with D1 backend
+    return player.name ? this.sync(player) : player;
+  }
+
+  private static async sync(player: Player): Promise<Player> {
     try {
       const URL_BASE = import.meta.env.PROD 
         ? window.location.origin
@@ -57,6 +60,7 @@ export class PlayerService {
       const res = await fetch(`${URL_BASE}/api/player/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(3500),
         body: JSON.stringify({ id: player.id, name: player.name })
       });
       if (res.ok) {
@@ -83,7 +87,7 @@ export class PlayerService {
     await db.players.update(playerId, { name, updatedAt: Date.now() });
     const player = await db.players.get(playerId);
     if (!player) throw new Error('Player not found');
-    return player;
+    return this.sync(player);
   }
 
   static async setPremium(playerId: string, isPremium: boolean): Promise<Player> {

@@ -20,13 +20,18 @@ export default {
     }
     
     // Player API endpoints
-    if (url.pathname.startsWith('/api/player/sync') && request.method === 'POST') {
+    if (url.pathname === '/api/player/sync' && request.method === 'POST') {
       try {
         const payload: any = await request.json();
+        if (typeof payload?.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(payload.id) ||
+            typeof payload.name !== 'string' || payload.name.trim().length < 2 ||
+            payload.name.length > 20 || /[@<>]|[0-9]{5}/.test(payload.name)) {
+          return Response.json({ error: 'Invalid nickname or player ID' }, { status: 400 });
+        }
         if (env.DB) {
           const { Database } = await import('./db');
           const db = new Database(env.DB);
-          await db.createOrUpdatePlayer(payload.id, payload.name || 'Player');
+          await db.createOrUpdatePlayer(payload.id, payload.name.trim());
           const dbPlayer = await db.getPlayer(payload.id);
           return new Response(JSON.stringify(dbPlayer), {
             headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
