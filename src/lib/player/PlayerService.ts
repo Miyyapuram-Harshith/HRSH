@@ -6,7 +6,32 @@
 // ============================================================
 
 import { db } from '../db/database';
-import type { Player, PlayerSettings, PlayerStreak } from '../../types/player';
+import { ChallengeEngine } from '../../engine/ChallengeEngine';
+import { QuestEngine } from '../../engine/QuestEngine';
+import type { Player, PlayerSettings, PlayerStreak, QuestProgress } from '../../types/player';
+
+interface RemoteChallengePayload {
+  id: string;
+  date: string;
+  gameId: string;
+  targetMetric: string;
+  targetValue: number;
+  progress: number;
+  completed: boolean;
+}
+
+export interface SoloMatchSyncPayload {
+  playerId: string;
+  playerName?: string;
+  gameId: string;
+  mode: string;
+  score: number;
+  won: boolean;
+  duration?: number;
+  metrics?: Record<string, unknown>;
+  unlockedAchievements?: string[];
+  updatedQuests?: QuestProgress[];
+}
 
 function generateId(): string {
   return crypto.randomUUID();
@@ -52,33 +77,144 @@ export class PlayerService {
     return player;
   }
 
+  private static buildChallengePayloads(
+    quests: QuestProgress[],
+    matchScore?: { gameId: string; score: number }
+  ): RemoteChallengePayload[] {
+    const today = ChallengeEngine.getTodayDateString();
+    const daily = ChallengeEngine.getDailyChallenge(today);
+    const items: RemoteChallengePayload[] = [
+      {
+        id: `daily:${daily.id}`,
+        date: today,
+        gameId: daily.gameId,
+        targetMetric: 'score',
+        targetValue: daily.targetScore,
+        progress: matchScore && matchScore.gameId === daily.gameId ? Math.max(0, Math.round(matchScore.score)) : 0,
+        completed: Boolean(matchScore && matchScore.gameId === daily.gameId && matchScore.score >= daily.targetScore),
+      },
+    ];
+
+    for (const q of quests) {
+      const def = QuestEngine.getDefinition(q.questId);
+      if (!def) continue;
+      items.push({
+        id: `${today}:${q.questId}`,
+        date: today,
+        gameId: def.condition.gameId || 'all',
+        targetMetric: def.condition.eventType === 'GAME_WON' ? 'wins' : 'games',
+        targetValue: def.target,
+        progress: q.progress,
+        completed: q.completed,
+      });
+    }
+
+    return items;
+  }
+
+  private static async collectLocalExtras(playerId: string) {
+    let favoriteGame: string | null = null;
+    let achievements: string[] = [];
+    let quests: QuestProgress[] = [];
+
+    try {
+      const [recent, favs, unlocked, activeQuests] = await Promise.all([
+        db.recentGames.where('playerId').equals(playerId).toArray(),
+        db.favorites.where('playerId').equals(playerId).toArray(),
+        db.achievements.where('playerId').equals(playerId).toArray(),
+        QuestEngine.getActiveQuests(playerId).catch(() => []),
+      ]);
+      const topRecent = recent.sort((a, b) => (b.playCount || 0) - (a.playCount || 0))[0];
+      favoriteGame = topRecent?.gameId || favs[0]?.gameId || null;
+      achievements = unlocked.map((a) => a.achievementId);
+      quests = activeQuests;
+    } catch {
+      // Optional local metadata enrichment can fail safely when IndexedDB is restricted.
+    }
+
+    return { favoriteGame, achievements, quests };
+  }
+
+  private static async applyRemotePlayerStats(playerId: string, remotePlayer: any) {
+    if (!remotePlayer) return null;
+    const stats = {
+      xp: remotePlayer.xp,
+      level: remotePlayer.level,
+      gamesPlayed: remotePlayer.games_played,
+      wins: remotePlayer.wins,
+      losses: remotePlayer.losses,
+      title: remotePlayer.title,
+    };
+    await db.players.update(playerId, stats).catch(() => {});
+    return stats;
+  }
+
   static async sync(player: Player) {
     try {
       const URL_BASE = window.location.origin;
+      const { favoriteGame, achievements, quests } = await PlayerService.collectLocalExtras(player.id);
       const res = await fetch(`${URL_BASE}/api/player/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(3500),
-        body: JSON.stringify({ id: player.id, name: player.name })
+        body: JSON.stringify({
+          id: player.id,
+          name: player.name,
+          favoriteGame,
+          title: player.title ?? null,
+          achievements,
+          challenges: PlayerService.buildChallengePayloads(quests),
+        }),
       });
       if (res.ok) {
         const remotePlayer = await res.json();
-        // Merge XP, level, games_played from remote
-        const stats = {
-          xp: remotePlayer.xp,
-          level: remotePlayer.level,
-          gamesPlayed: remotePlayer.games_played,
-          wins: remotePlayer.wins,
-          losses: remotePlayer.losses,
-          title: remotePlayer.title
-        };
-        await db.players.update(player.id, stats);
-        return stats;
+        return await PlayerService.applyRemotePlayerStats(player.id, remotePlayer);
       }
     } catch (err) {
       console.warn("Failed to sync player profile with server:", err);
     }
-    
+
+    return null;
+  }
+
+  static async syncSoloMatch(payload: SoloMatchSyncPayload) {
+    try {
+      const URL_BASE = window.location.origin;
+      const { favoriteGame, achievements, quests } = await PlayerService.collectLocalExtras(payload.playerId);
+      const mergedAchievements = Array.from(
+        new Set([...achievements, ...(payload.unlockedAchievements ?? [])])
+      );
+      const mergedQuests = payload.updatedQuests?.length ? payload.updatedQuests : quests;
+      const res = await fetch(`${URL_BASE}/api/player/match`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({
+          playerId: payload.playerId,
+          playerName: payload.playerName,
+          gameId: payload.gameId,
+          mode: payload.mode,
+          score: payload.score,
+          won: payload.won,
+          duration: payload.duration ?? 0,
+          metrics: payload.metrics ?? {},
+          favoriteGame: favoriteGame ?? payload.gameId,
+          achievements: mergedAchievements,
+          challenges: PlayerService.buildChallengePayloads(mergedQuests, {
+            gameId: payload.gameId,
+            score: payload.score,
+          }),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return await PlayerService.applyRemotePlayerStats(payload.playerId, data?.player);
+      }
+    } catch (err) {
+      console.warn("Failed to record solo match with server:", err);
+    }
+
     return null;
   }
 

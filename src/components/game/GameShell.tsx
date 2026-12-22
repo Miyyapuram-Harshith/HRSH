@@ -7,6 +7,7 @@ import { AchievementEngine } from '../../engine/AchievementEngine';
 import { LeagueEngine } from '../../engine/LeagueEngine';
 import { QuestEngine } from '../../engine/QuestEngine';
 import { AnalyticsEngine } from '../../engine/AnalyticsEngine';
+import { PlayerService } from '../../lib/player/PlayerService';
 import { ResultScreen } from './ResultScreen';
 import type { GameMetadata, GameResult } from '../../types/game';
 
@@ -26,7 +27,9 @@ interface GameShellProps {
 
 export function GameShell({ game, onQuit, children }: GameShellProps) {
   const navigate = useNavigate();
-  const playerId = usePlayerStore(s=>s.player?.id);
+  const player = usePlayerStore(s => s.player);
+  const playerId = player?.id;
+  const playerName = player?.name;
   const updateStreak = usePlayerStore(s=>s.updateStreak);
   const embedded = game.id === 'ball-smash' || game.id === 'bloppy';
   // Invalidate pending score saves when a new game replaces their result screen.
@@ -106,10 +109,13 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
         data: { score: result.score, duration: result.duration, won: result.won },
       } as const;
 
+      let unlockedIds: string[] = [];
+      let updatedQuests: Awaited<ReturnType<typeof QuestEngine.processEvent>> = [];
       try {
         const unlocked = await AchievementEngine.processEvent(playerId, eventParams);
         await LeagueEngine.processEvent(playerId, eventParams);
-        await QuestEngine.processEvent(playerId, eventParams);
+        updatedQuests = await QuestEngine.processEvent(playerId, eventParams);
+        unlockedIds = unlocked.map((a) => a.id);
 
         for (const achievement of unlocked) {
           addAchievement(achievement);
@@ -119,6 +125,18 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
       }
 
       AnalyticsEngine.track('GAME_FINISH', { gameId: game.id, score: result.score, won: result.won });
+      void PlayerService.syncSoloMatch({
+        playerId,
+        playerName,
+        gameId: result.gameId,
+        mode: result.mode,
+        score: result.score,
+        won: result.won,
+        duration: result.duration,
+        metrics: result.data,
+        unlockedAchievements: unlockedIds,
+        updatedQuests,
+      });
     } catch (err) {
       if (id !== round.current()) return;
       console.error("Result processing failed:", err);
@@ -127,7 +145,7 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
       endGame(fallbackResult, false);
       setShowResult(!embedded);
     }
-  }, [round, playerId, embedded, game.id, endGame, updateStreak, addAchievement]);
+  }, [round, playerId, playerName, embedded, game.id, endGame, updateStreak, addAchievement]);
 
   const handleScoreUpdate = useCallback((newScore: number) => {
     updateScore(newScore);

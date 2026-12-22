@@ -42,6 +42,10 @@ export class QuestEngineImpl {
     return this.questPool.find(q=>q.id===id)?.description
   }
 
+  getDefinition(id: string) {
+    return this.questPool.find(q => q.id === id);
+  }
+
   async processEvent(playerId: string, event: GameEvent): Promise<QuestProgress[]> {
     const updatedQuests: QuestProgress[] = [];
     const activeQuests = await this.getActiveQuests(playerId);

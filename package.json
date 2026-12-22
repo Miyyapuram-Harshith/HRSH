@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "node tests/typing.mjs && node tests/matches.mjs",
     "test:rooms": "node tests/rooms.mjs",
+    "test:d1": "node tests/d1.mjs",
     "check:worker": "tsc --noEmit --skipLibCheck --types @cloudflare/workers-types,react --target es2022 --module esnext --moduleResolution bundler --ignoreConfig worker/src/index.ts",
     "preview": "vite preview"
   },

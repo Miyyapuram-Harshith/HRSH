@@ -9,9 +9,11 @@ Use Node 22.18+ or a recent Node 24+ release with built-in TypeScript stripping.
 ```sh
 npm ci
 npm run build
-npx wrangler d1 execute hrsh-db --local --file=worker/schema.sql
+npx wrangler d1 migrations apply hrsh-db --local
 npx wrangler dev --local --port 8787
 ```
+
+The Worker also creates missing D1 tables automatically on first database access (`GET /api/health`, profile sync, or match completion).
 
 Open [the local arcade](http://localhost:8787). For hot reload, also start `npm run dev` and open the Vite URL on port 5173. Use separate browser profiles for two players. Ordinary tabs share a player ID.
 
@@ -25,7 +27,7 @@ npm run build
 node tests/search.mjs
 ```
 
-With the local Worker running, `npm run test:rooms` creates two temporary players and a private room in local storage. It checks the code, URL, shared typing challenge, standings, rematch and D1 win and XP updates.
+With the local Worker running, `npm run test:d1` checks automatic D1 table creation and persistence across all six tables (`players`, `matches`, `match_players`, `achievements`, `daily_challenges`, `player_challenges`), and `npm run test:rooms` creates two temporary players and a private room in local storage to verify codes, URLs, shared typing challenges, standings, rematches, and D1 win and XP updates.
 
 For browser checks, use Chrome and a local Worker with the latest build. The optional Playwright tests use separate browser contexts and block external HTTP requests.
 
@@ -46,4 +48,4 @@ Register its metadata and lazy import in `src/data/games.ts`. The build uses the
 
 - The profile is a browser identity with a nickname. It does not provide verified accounts or cross-device recovery. Keep personal details out of nicknames and rooms.
 - The typing and sprint clients report their own progress. Use standings for casual play only.
-- Cloudflare bindings and migrations are in `wrangler.json`. The D1 schema is in `worker/schema.sql`. Local tests do not apply changes to production.
+- Cloudflare bindings and migrations are in `wrangler.json`. The D1 schema is in `worker/schema.sql` and `worker/migrations/0001_init.sql`. Apply to production with `npx wrangler d1 migrations apply hrsh-db --remote` or ping `/api/health` after `npx wrangler deploy`.
