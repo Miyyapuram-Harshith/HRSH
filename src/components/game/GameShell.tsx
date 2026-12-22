@@ -187,14 +187,14 @@ export function GameShell({ game, onQuit, children }: GameShellProps) {
 
         <div className="flex items-center gap-3">
           {/* Timer */}
-          {status !== 'idle' && (
+          {game.id !== 'typing' && status !== 'idle' && (
             <div className="text-text-muted text-xs font-mono tabular-nums">
               {formatTime(elapsed)}
             </div>
           )}
 
           {/* Score */}
-          {status !== 'idle' && (
+          {game.id !== 'typing' && status !== 'idle' && (
             <div className="font-mono text-sm font-bold tabular-nums animate-[count-up_0.3s_ease-out]" style={{ color: game.color }}>
               {score.toLocaleString()}
             </div>

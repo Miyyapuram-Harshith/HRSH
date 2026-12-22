@@ -1,297 +1,144 @@
-import { useEffectEvent, useState, useCallback, useRef, useEffect } from 'react';
-import type { GameComponentProps, GameResult } from '../../types/game';
-import { useRoomStore } from '../../stores/roomStore';
-import { usePlayerStore } from '../../stores/playerStore';
-import { TypingLeaderboard } from '../../components/game/TypingLeaderboard';
-import { TypingArea } from './TypingArea';
+import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import {Link} from 'react-router-dom'
+import type {GameComponentProps} from '../../types/game'
+import {useRoomStore} from '../../stores/roomStore'
+import {usePlayerStore} from '../../stores/playerStore'
+import {TypingLeaderboard} from '../../components/game/TypingLeaderboard'
+import {PaceGraph, TypingArea} from './TypingArea'
+import {newRun, packs, passage, stats, strike, type Pack} from './practice'
+import './typing.css'
 
-const WORD_LISTS = {
-  common: [
-    'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'it', 'for', 'not', 'on', 'with',
-    'he', 'as', 'you', 'do', 'at', 'this', 'but', 'his', 'by', 'from', 'they', 'we', 'say', 'her',
-    'she', 'or', 'an', 'will', 'my', 'one', 'all', 'would', 'there', 'their', 'what', 'so', 'up',
-    'out', 'if', 'about', 'who', 'get', 'which', 'go', 'me', 'when', 'make', 'can', 'like', 'time',
-    'no', 'just', 'him', 'know', 'take', 'people', 'into', 'year', 'your', 'good', 'some', 'could',
-    'them', 'see', 'other', 'than', 'then', 'now', 'look', 'only', 'come', 'its', 'over', 'think',
-    'also', 'back', 'after', 'use', 'two', 'how', 'our', 'work', 'first', 'well', 'way', 'even',
-    'new', 'want', 'because', 'any', 'these', 'give', 'day', 'most', 'find', 'here', 'thing',
-    'many', 'help', 'where', 'world', 'right', 'still', 'through', 'life', 'game', 'play'
-  ],
-};
+type Setup={pack:Pack, mode:'time'|'words', amount:number, numbers:boolean, punctuation:boolean}
+const initial:Setup={pack:'Everyday',mode:'time',amount:30,numbers:false,punctuation:false}
+function readReview():string[] {
+  try { return JSON.parse(sessionStorage.getItem('typing.review')||'[]') } catch { return [] }
+}
+function makeText(s:Setup,review:string[]) {
+  return passage(s.pack,review,s.mode==='words'?s.amount:600,s.punctuation,s.numbers)
+}
 
-function generateText(wordCount: number): string {
-  const words = WORD_LISTS.common;
-  const selected: string[] = [];
-  for (let i = 0; i < wordCount; i++) {
-    selected.push(words[Math.floor(Math.random() * words.length)]);
+export default function TypingGame({multiplayerState:race, multiplayerRole,isPaused,onGameStart,onGameEnd,onMatchProgress,onMatchFinished,onScoreUpdate}:GameComponentProps) {
+  const players=useRoomStore(s=>s.players)
+  const player=usePlayerStore(s=>s.player)
+  const options=usePlayerStore(s=>s.settings?.customizations?.typing)
+  const [review]=useState(readReview)
+  const [setup,setSetup]=useState<Setup>(()=>{
+    try {
+      if(review.length && sessionStorage.getItem('typing.drill')==='yes') return {...initial,pack:'Review',mode:'words',amount:10}
+    } catch { /* Storage is optional */ }
+    return initial
+  })
+  const [solo,setSolo]=useState(()=>makeText(setup,review))
+  const [quiet,setQuiet]=useState(false)
+  const [run,setRun]=useState(newRun)
+  const [elapsed,setElapsed]=useState(0)
+  const [samples,setSamples]=useState<number[]>([])
+  const [done,setDone]=useState(false)
+  const clock=useRef({base:0,pausedAt:0,finished:false,lastReport:0})
+  const [started,setStarted]=useState(!!race)
+  const [count,setCount]=useState(race?2:0)
+  const text:string=race?.challenge??solo
+  const deadline=race?race.duration*1000:setup.mode==='time'?setup.amount*1000:Infinity
+  const spectator=multiplayerRole==='spectator'
+  const {wpm,accuracy}=stats(run,elapsed)
+  const remaining=Math.ceil((deadline-elapsed)/1000)
+  const fraction=run.cursor/text.length
+  const progress=race||setup.mode==='words'?fraction:elapsed/deadline
+  const startAt=race?.startTime
+  const accents:Record<string,string>={matrix:'#81ffb0',slate:'#bfd3f9',amber:'#ffd66b'}
+  const accent=accents[String(options?.theme)] || (options?.primaryColor && options.primaryColor!=='#8b5cf6'?String(options.primaryColor):'#64f5e3')
+  useEffect(()=>{try{sessionStorage.removeItem('typing.drill')}catch{ /* optional */ }},[])
+  function change(patch:Partial<Setup>) {
+    const next={...setup,...patch}
+    setSetup(next)
+    setSolo(makeText(next,review))
   }
-  return selected.join(' ');
-}
-
-const TIME_OPTIONS = [
-  { id: '30s', label: '30s', seconds: 30 },
-  { id: '60s', label: '60s', seconds: 60 },
-  { id: '120s', label: '2m', seconds: 120 },
-];
-
-function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplayerState, onMatchProgress, onMatchFinished }: GameComponentProps) {
-  const isMultiplayer = !!multiplayerState;
-  const roomPlayers = useRoomStore(state => state.players);
-  const myPlayerId = usePlayerStore(state => state.player?.id);
-  
-  const [seconds, setSeconds] = useState(60);
-  const duration = multiplayerState?.duration ?? seconds;
-  const [passage, setPassage] = useState(() => generateText(240));
-  const text = multiplayerState?.challenge ?? passage;
-  const [timeLeft, setTimeLeft] = useState(duration);
-  const [hasStarted, setHasStarted] = useState(false);
-  const [hasFinished, setHasFinished] = useState(false);
-  const [localStats, setLocalStats] = useState({ wpm: 0, accuracy: 100, progress: 0 });
-  const [liveEvent, setLiveEvent] = useState<string | null>(null);
-  const [countdown, setCountdown] = useState<number | null>(isMultiplayer ? 2 : null);
-  const start = multiplayerState?.startTime;
-  const elapsed = useRef(0);
-  const finish = useEffectEvent(() => {
-    if (hasFinished) return;
-    setHasFinished(true);
-    const moves = Math.round(localStats.progress * text.length);
-    const wpm = Math.round(moves * 12 / duration);
-    if (isMultiplayer) onMatchFinished?.(localStats.progress, wpm);
-    else onGameEnd({
-      gameId: 'typing', mode: `${duration}s`, score: wpm, won: wpm >= 30,
-      duration: duration * 1000, moves, personalBest: false,
-      data: { wpm, accuracy: localStats.accuracy, duration }, timestamp: Date.now()
-    });
-  });
-  useEffect(() => {
-    if (isPaused || hasFinished || (!start && !hasStarted)) return;
-    let last = Date.now();
-    const timer = setInterval(() => {
-      const now = Date.now();
-      if (start && now < start) {
-        setCountdown(Math.ceil((start - now) / 1000));
-        return;
-      }
-      setCountdown(null);
-      setHasStarted(true);
-      elapsed.current = start ? now - start : elapsed.current + now - last;
-      last = now;
-      const remaining = Math.max(0, duration - Math.floor(elapsed.current / 1000));
-      setTimeLeft(remaining);
-      if (!remaining) {
-        clearInterval(timer);
-        finish();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [duration, start, isPaused, hasStarted, hasFinished]);
-
-  // Callbacks from TypingArea
-  const handleLocalStatsUpdate = useCallback((wpm: number, accuracy: number, progress: number) => {
-    setLocalStats({ wpm, accuracy, progress });
-    if (!isMultiplayer) onScoreUpdate(wpm);
-  }, [isMultiplayer, onScoreUpdate]);
-
-  const handleProgressThrottled = useCallback((progress: number, wpm: number) => {
-    if (isMultiplayer && onMatchProgress) {
-      onMatchProgress(progress, wpm);
-      
-      // Live event detection
-      if (roomPlayers) {
-          const activePlayers = [...roomPlayers].filter(p => !p.isSpectator);
-          
-          const sorted = [...activePlayers].sort((a, b) => {
-            const progB = b.progress || 0;
-            const progA = a.progress || 0;
-            return progB - progA;
-          });
-          
-          if (sorted.length > 1) {
-              const myRank = sorted.findIndex(p => p.id === myPlayerId);
-              if (myRank > 0) {
-                  const playerAhead = sorted[myRank - 1];
-                  const diff = (playerAhead.progress || 0) - progress;
-                  
-                  if (diff > 0 && diff < 0.05 && progress > 0.5) {
-                      setLiveEvent('FINAL SPRINT!');
-                      setTimeout(() => setLiveEvent(null), 2000);
-                  }
-              }
-              
-              if (progress > 0.95 && sorted[0].id !== myPlayerId && (sorted[0].progress || 0) - progress < 0.02) {
-                  setLiveEvent('PHOTO FINISH!');
-                  setTimeout(() => setLiveEvent(null), 3000);
-              }
-          }
-      }
+  function finish(final:typeof run,ms:number) {
+    if(clock.current.finished || spectator) return
+    clock.current.finished=true
+    setDone(true)
+    setElapsed(ms)
+    const score=stats(final,ms)
+    if(race) return onMatchFinished?.(final.cursor/text.length,score.wpm)
+    try {sessionStorage.setItem('typing.review',JSON.stringify(final.review))} catch { /* optional */ }
+    onGameEnd({gameId:'typing',mode:setup.amount+(setup.mode==='time'?'s':'w'),score:score.wpm,
+      won:score.accuracy>=95 && final.cursor>0,duration:ms,moves:final.hits+final.misses,personalBest:false,
+      data:{...score,best:final.best,misses:final.misses,review:final.review,samples:[...samples,score.wpm]},timestamp:Date.now()})
+  }
+  const tick=useEffectEvent(()=>{
+    const now=Date.now()
+    const c=clock.current
+    const ms=now-(startAt??c.base)
+    setCount(Math.max(0,Math.ceil(-ms/1000)))
+    if(ms<0||c.finished)return
+    if(ms>=deadline) return finish(run,deadline)
+    setElapsed(ms)
+    const speed=stats(run,ms).wpm
+    if(ms>=(samples.length+1)*1000) setSamples(old=>[...old,speed])
+    if(now-c.lastReport>=250) {
+      c.lastReport=now
+      if(race)onMatchProgress?.(fraction,speed)
+      else onScoreUpdate(speed)
     }
-  }, [isMultiplayer, onMatchProgress, roomPlayers, myPlayerId]);
-
-  const handleTypingFinish = useCallback((wpm: number, accuracy: number, elapsedMs: number) => {
-    if (hasFinished) return;
-    setHasFinished(true);
-    
-    if (isMultiplayer && onMatchFinished) {
-      onMatchFinished(1, wpm); // 100% progress
-    } else if (!isMultiplayer) {
-      const result: GameResult = {
-        gameId: 'typing',
-        mode: `${duration}s`,
-        score: wpm,
-        won: wpm >= 30,
-        duration: elapsedMs,
-        moves: 0,
-        personalBest: false,
-        data: { wpm, accuracy, duration },
-        timestamp: Date.now(),
-      };
-      onGameEnd(result);
+  })
+  useEffect(()=>{
+    if(!started||done||spectator)return
+    const c=clock.current
+    if(isPaused){ c.pausedAt=Date.now(); return }
+    if(c.pausedAt){ c.base+=Date.now()-c.pausedAt; c.pausedAt=0 }
+    const timer=setInterval(tick,100)
+    return ()=>clearInterval(timer)
+  },[started,isPaused,done,spectator])
+  function press(key:string) {
+    if(count||done||isPaused||spectator||(!started&&key==='Backspace'))return
+    if(!started){
+      clock.current.base=Date.now()
+      setStarted(true)
+      onGameStart()
     }
-  }, [hasFinished, isMultiplayer, onMatchFinished, duration, onGameEnd]);
-
-  const handleFirstKeydownSolo = useCallback(() => {
-    if (!isMultiplayer && !hasStarted) {
-      setHasStarted(true);
-      onGameStart();
-    }
-  }, [isMultiplayer, hasStarted, onGameStart]);
-
-  const handleSoloDurationChange = (seconds: number) => {
-    elapsed.current = 0;
-    setSeconds(seconds);
-    setTimeLeft(seconds);
-    setPassage(generateText(240));
-    setHasStarted(false);
-    setHasFinished(false);
-    setLocalStats({ wpm: 0, accuracy: 100, progress: 0 });
-
-  };
-
-  return (
-    <div className="pb-8 max-w-4xl mx-auto flex flex-col h-full">
-      
-      {/* Top Header / Stats */}
-      <div className="flex flex-col sm:flex-row justify-between items-center mb-6 px-2 gap-4">
-        {/* Solo duration selector */}
-        {!isMultiplayer ? (
-          <div className="flex gap-2 bg-surface-raised p-1 rounded-xl border border-border-default">
-            {TIME_OPTIONS.map((opt) => (
-              <button
-                key={opt.id} disabled={hasStarted}
-                onClick={() => handleSoloDurationChange(opt.seconds)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-bold transition-all ${
-                  duration === opt.seconds 
-                    ? 'bg-hrsh-accent text-white shadow-md' 
-                    : 'text-text-secondary hover:bg-surface-overlay hover:text-text-primary'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="font-bold text-lg tracking-tight text-text-primary uppercase flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-status-success animate-pulse"></span>
-            Live Race
-          </div>
-        )}
-
-        <div className="flex items-center gap-6 sm:gap-10 bg-surface-raised px-6 py-2 rounded-xl border border-border-default shadow-sm">
-          <div className="flex flex-col items-center">
-            <div className="font-mono text-2xl font-bold text-hrsh-accent">{localStats.wpm}</div>
-            <div className="text-[10px] text-text-muted uppercase font-bold tracking-wider">WPM</div>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className={`font-mono text-2xl font-bold ${localStats.accuracy >= 95 ? 'text-status-success' : localStats.accuracy >= 80 ? 'text-status-warning' : 'text-status-error'}`}>
-              {localStats.accuracy}%
-            </div>
-            <div className="text-[10px] text-text-muted uppercase font-bold tracking-wider">ACC</div>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className={`font-mono text-2xl font-bold ${timeLeft <= 10 ? 'text-status-error animate-pulse' : 'text-text-primary'}`}>
-              {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
-            </div>
-            <div className="text-[10px] text-text-muted uppercase font-bold tracking-wider">TIME</div>
-          </div>
-        </div>
+    const ms=Date.now()-(startAt??clock.current.base)
+    if(ms>=deadline)return finish(run,deadline)
+    const next=strike(run,text,key)
+    setRun(next)
+    if(next.cursor===text.length) finish(next,ms)
+  }
+  return <section className={'typing-lab '+(quiet?'quiet':'')} style={{'--spark':accent} as React.CSSProperties}>
+    <header className="flex items-center justify-between gap-2 flex-wrap">
+      <h2 className="font-black text-xl tracking-tight"><span>✦</span> {race?'Live race':'Type Orbit'}</h2>
+      <div className="flex items-center gap-2">
+        <button aria-pressed={quiet} onClick={()=>setQuiet(!quiet)}>{quiet?'Show dashboard':'Quiet mode'}</button>
+        {!race&&!started&&<Link to="/room/create?game=typing">Race friends ↗</Link>}
       </div>
-
-      {/* Main Typing Area */}
-      <div className="relative">
-          {liveEvent && (
-              <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-hrsh-accent text-white px-4 py-1 rounded-full font-black text-xl animate-bounce shadow-xl z-10 whitespace-nowrap">
-                  {liveEvent}
-              </div>
-          )}
-          <div className="rounded-2xl mb-4 p-4 bg-gradient-to-r from-indigo-950 via-purple-900 to-sky-900">
-            <div className="flex justify-between font-bold text-sm">
-              <span>{hasStarted ? 'Orbit sprint' : 'Type the highlighted letters'}</span>
-              <span>{Math.round(localStats.progress * text.length)} correct</span>
-            </div>
-            <div className="relative mx-3 mt-5 mb-2 h-2 rounded-full bg-white/20">
-              <div className="h-full bg-cyan-300 rounded-full transition-all" style={{width: localStats.progress * 100 + '%'}} />
-              <span className="absolute -top-3 -translate-x-1/2 text-xl transition-all" style={{left: localStats.progress * 100 + '%'}}>🚀</span>
-            </div>
-          </div>
-          <TypingArea key={text} startAt={start}
-            challengeText={text}
-            isPaused={isPaused || hasFinished || (countdown !== null && countdown > 0)}
-            started={hasStarted}
-            onFirstKeydown={handleFirstKeydownSolo}
-            onProgressThrottled={handleProgressThrottled}
-            onLocalStatsUpdate={handleLocalStatsUpdate}
-            onFinish={handleTypingFinish}
-            roomPlayers={isMultiplayer ? roomPlayers : undefined}
-            myPlayerId={myPlayerId}
-          />
-          
-          {/* Countdown Overlay */}
-          {countdown !== null && countdown > 0 && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-surface-base/80 backdrop-blur-sm rounded-xl">
-                <div className="flex flex-col items-center animate-[pop-in_0.3s_ease-out]">
-                    <div className="text-6xl sm:text-8xl font-black text-hrsh-accent animate-pulse drop-shadow-lg">
-                        {countdown}
-                    </div>
-                    <div className="mt-4 text-xl sm:text-2xl font-bold uppercase tracking-[0.3em] text-text-primary">
-                        Get Ready
-                    </div>
-                </div>
-            </div>
-          )}
-          
-          {/* Finish Banner Overlay */}
-          {hasFinished && isMultiplayer && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-11/12 max-w-sm bg-surface-raised border-2 border-hrsh-accent/50 shadow-2xl rounded-2xl p-4 flex flex-col items-center animate-[slide-up_0.3s_ease-out]">
-                <div className="text-3xl mb-1">🏁</div>
-                <div className="text-xl font-black text-text-primary uppercase tracking-wider">Race Finished</div>
-                <div className="flex gap-4 mt-2 mb-1 w-full justify-center">
-                    <div className="text-center">
-                        <div className="text-2xl font-mono font-bold text-hrsh-accent">{localStats.wpm}</div>
-                        <div className="text-[10px] text-text-muted font-bold uppercase">WPM</div>
-                    </div>
-                    <div className="text-center">
-                        <div className="text-2xl font-mono font-bold text-status-success">{localStats.accuracy}%</div>
-                        <div className="text-[10px] text-text-muted font-bold uppercase">ACC</div>
-                    </div>
-                </div>
-                <div className="text-xs text-text-muted font-medium mt-2 animate-pulse">Waiting for others to finish...</div>
-            </div>
-          )}
+    </header>
+    {!race&&!started&&<div className="type-options">
+      <select aria-label="Word pack" value={setup.pack} onChange={e=>change({pack:e.target.value as Pack})}>
+        {Object.keys(packs).map(key=><option key={key}>{key}</option>)}
+        {!!review.length&&<option value="Review">Missed words</option>}
+      </select>
+      <button aria-pressed={setup.mode==='time'} onClick={()=>change({mode:'time',amount:30})}>Time</button>
+      <button aria-pressed={setup.mode==='words'} onClick={()=>change({mode:'words',amount:25})}>Words</button>
+      {(setup.mode==='time'?[15,30,60,120]:[10,25,50,100]).map(n=><button key={n} aria-pressed={setup.amount===n} onClick={()=>change({amount:n})}>{n}{setup.mode==='time'?'s':''}</button>)}
+      {setup.pack!=='Review'&&<>
+        <button aria-pressed={setup.punctuation} onClick={()=>change({punctuation:!setup.punctuation})}>! ?</button>
+        <button aria-pressed={setup.numbers} onClick={()=>change({numbers:!setup.numbers})}>123</button>
+      </>}
+      <button onClick={()=>change({})}>Shuffle ↻</button>
+    </div>}
+    {!spectator&&<>
+      <div className="type-metrics">
+        <div><strong>{Number.isFinite(deadline)?remaining+'s':text.slice(run.cursor).split(' ').length}</strong>{Number.isFinite(deadline)?'left':'words left'}</div>
+        {!quiet&&<>
+          <div><strong>{wpm}</strong>WPM</div>
+          <div><strong>{accuracy}%</strong>accuracy</div>
+          <div><strong>{run.combo}</strong>clean keys</div>
+          <div className="hidden md:block"><PaceGraph samples={samples}/>Speed over time</div>
+        </>}
       </div>
-
-      {/* Multiplayer Leaderboard */}
-      {isMultiplayer && (
-        <div className="mt-2 flex-1 min-h-[300px]">
-          <TypingLeaderboard 
-            players={roomPlayers} 
-            myPlayerId={myPlayerId} 
-            maxDisplay={15} 
-          />
-        </div>
-      )}
-
-    </div>
-  );
+      <div className="flight"><div style={{width:progress*100+'%'}}>{!quiet&&<b>🚀</b>}</div></div>
+      {count>0?<div className="text-center text-6xl font-black p-12">{count}</div>:done?<p className="p-6 text-center">Finished · {wpm} WPM · {accuracy}% accuracy</p>:
+        <TypingArea text={text} cursor={run.cursor} wrong={run.wrong} locked={isPaused} quiet={quiet} press={press}/>}
+      {!quiet&&!done&&<p className="text-center text-xs text-slate-300 mt-4">{run.combo>=25?'Smooth flying! Keep a steady rhythm.':'Retry a missed letter to move on. Each mistake counts toward accuracy.'}</p>}
+    </>}
+    {race&&<TypingLeaderboard players={players} myPlayerId={player?.id} maxDisplay={15}/>}
+  </section>
 }
-
-export default TypingGame;
