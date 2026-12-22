@@ -28,13 +28,19 @@ export default function Home(){
     const abort=new AbortController()
     async function update(){
       try{
-        const response=await fetch(import.meta.env.PROD?'/api/live':'http://localhost:8787/api/live',{signal:abort.signal})
+        const response=await fetch('/api/live',{signal:abort.signal})
         if(response.ok) setRooms((await response.json()).filter((r:{joinable:boolean})=>r.joinable))
       } catch { /* Offline play remains available */ }
     }
-    update()
-    const timer=setInterval(update,20000)
-    return ()=>{clearInterval(timer);abort.abort()}
+    const refresh = () => { if (!document.hidden) update() }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    const timer=setInterval(refresh,10000)
+    return ()=>{
+      document.removeEventListener('visibilitychange', refresh)
+      clearInterval(timer)
+      abort.abort()
+    }
   },[player])
   const pick=features[feature]
   const game=GameRegistry.get(pick.id)!

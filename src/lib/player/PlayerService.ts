@@ -49,14 +49,12 @@ export class PlayerService {
       await db.settings.add(settings);
     }
     
-    return player.name ? this.sync(player) : player;
+    return player;
   }
 
-  private static async sync(player: Player): Promise<Player> {
+  static async sync(player: Player) {
     try {
-      const URL_BASE = import.meta.env.PROD 
-        ? window.location.origin
-        : 'http://localhost:8787';
+      const URL_BASE = window.location.origin;
       const res = await fetch(`${URL_BASE}/api/player/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -66,28 +64,29 @@ export class PlayerService {
       if (res.ok) {
         const remotePlayer = await res.json();
         // Merge XP, level, games_played from remote
-        await db.players.update(player.id, {
+        const stats = {
           xp: remotePlayer.xp,
           level: remotePlayer.level,
           gamesPlayed: remotePlayer.games_played,
           wins: remotePlayer.wins,
           losses: remotePlayer.losses,
           title: remotePlayer.title
-        });
-        player = await db.players.get(player.id) as Player;
+        };
+        await db.players.update(player.id, stats);
+        return stats;
       }
     } catch (err) {
       console.warn("Failed to sync player profile with server:", err);
     }
     
-    return player;
+    return null;
   }
 
   static async updateName(playerId: string, name: string): Promise<Player> {
     await db.players.update(playerId, { name, updatedAt: Date.now() });
     const player = await db.players.get(playerId);
     if (!player) throw new Error('Player not found');
-    return this.sync(player);
+    return player;
   }
 
   static async setPremium(playerId: string, isPremium: boolean): Promise<Player> {
@@ -183,15 +182,12 @@ export class PlayerService {
 
   // ---- Favorites ----
 
-  static async toggleFavorite(playerId: string, gameId: string): Promise<boolean> {
-    const existing = await db.favorites.where({ playerId, gameId }).first();
-    if (existing?.id) {
-      await db.favorites.delete(existing.id);
-      return false;
-    } else {
-      await db.favorites.add({ playerId, gameId, addedAt: Date.now() });
-      return true;
-    }
+  static async setFavorite(playerId: string, gameId: string, enabled: boolean) {
+    await db.transaction('rw',db.favorites,async () => {
+      const entries = db.favorites.where({playerId,gameId});
+      if (!enabled) await entries.delete();
+      else if (!(await entries.first())) await db.favorites.add({playerId,gameId,addedAt:Date.now()});
+    });
   }
 
   static async isFavorite(playerId: string, gameId: string): Promise<boolean> {

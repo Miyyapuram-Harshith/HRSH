@@ -253,11 +253,16 @@ body {
 
 .hover-lift {
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-  will-change: transform;
 }
+:where(button:enabled, a[href], summary, [role="button"]) {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
 .hover-lift:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-raised);
+}
 }
 
 .active-press {
@@ -456,7 +461,7 @@ body {
   border-radius: 1rem;
 }
 .btn-3d:active {
-  transform: translateY(4px);
+  transform: translateY(1px);
   box-shadow: 0 0px 0 transparent !important;
 }
 

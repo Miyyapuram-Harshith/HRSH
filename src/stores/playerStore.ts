@@ -31,6 +31,19 @@ interface PlayerState {
   completeOnboarding: () => void;
 }
 
+// Keep profile writes in order during rapid edits. Gameplay only waits for local storage.
+let pendingSync = Promise.resolve();
+function syncProfile(player: Player) {
+  if (!player.name) return;
+  pendingSync = pendingSync.then(async () => {
+    if (usePlayerStore.getState().player?.name !== player.name) return;
+    const stats = await PlayerService.sync(player);
+    if (!stats) return;
+    usePlayerStore.setState(state => state.player?.id === player.id && state.player.name === player.name
+      ? {player:{...state.player,...stats}} : state);
+  }).catch(error => console.warn('Profile sync will retry on the next visit',error));
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   player: null,
   settings: null,
@@ -47,10 +60,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ status: 'LOADING_PLAYER' });
     try {
       const player = await PlayerService.getOrCreatePlayer();
-      const settings = await PlayerService.getSettings(player.id);
-      const streak = await PlayerService.getStreak(player.id);
-      const favorites = await PlayerService.getFavorites(player.id);
-      const isFirstVisit = await PlayerService.isFirstVisit(player.id);
+      const [settings,streak,favorites] = await Promise.all([
+        PlayerService.getSettings(player.id), PlayerService.getStreak(player.id), PlayerService.getFavorites(player.id)
+      ]);
+      const isFirstVisit = !player.name;
 
       const status: PlayerStatus = isFirstVisit ? 'NEEDS_PLAYER_SETUP' : 'PLAYER_READY';
 
@@ -64,6 +77,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isFirstVisit,
         showOnboarding: isFirstVisit,
       });
+      syncProfile(player);
     } catch (err) {
       console.error('[PlayerStore] Failed to initialize player profile:', err);
       // Create safe in-memory fallback so app never white-screens
@@ -102,6 +116,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       showOnboarding: false,
       status: 'PLAYER_READY',
     });
+    syncProfile(newPlayer);
     return newPlayer;
   },
 
@@ -136,11 +151,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   toggleFavorite: async (gameId: string) => {
     const { player, favorites } = get();
     if (!player) return false;
-    const isFav = await PlayerService.toggleFavorite(player.id, gameId);
-    if (isFav) {
-      set({ favorites: [...favorites, gameId] });
-    } else {
-      set({ favorites: favorites.filter((f) => f !== gameId) });
+    const isFav = !favorites.includes(gameId);
+    set({ favorites: isFav ? [...favorites,gameId] : favorites.filter(id=>id!==gameId) });
+    try {
+      await PlayerService.setFavorite(player.id,gameId,isFav);
+    } catch (error) {
+      console.warn('Favorites will only be remembered for this session',error);
     }
     return isFav;
   },

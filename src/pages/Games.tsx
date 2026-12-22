@@ -102,10 +102,8 @@ export default function Games() {
       {/* Game grid */}
       {games.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-          {games.map((game, i) => (
-            <div key={game.id} style={{ animationDelay: `${i * 0.04}s` }} className="animate-[stagger-fade_0.3s_ease-out_both]">
-              <GameCard game={game} />
-            </div>
+          {games.map((game) => (
+            <GameCard key={game.id} game={game} />
           ))}
         </div>
       ) : (

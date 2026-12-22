@@ -5,6 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'path';
 
 export default defineConfig({
+  server: {
+    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
+  },
   plugins: [
     react(), 
     tailwindcss(),
