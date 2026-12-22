@@ -412,10 +412,10 @@ export default function RoomLobby() {
             {isHost && (
               <button
                 onClick={() => RoomEngine.startNow()}
-                disabled={activePlayers.length < (game.minPlayers || 2)}
+                disabled={activePlayers.length < Math.max(2,game.minPlayers)}
                 className="w-full py-3 bg-hrsh-accent hover:bg-hrsh-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all"
               >
-                Force Start Now
+                Start match
               </button>
             )}
 

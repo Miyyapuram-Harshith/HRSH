@@ -116,7 +116,7 @@ export class MatchEngine {
         players: playerIds,
         scores: Object.fromEntries(playerIds.map(id => [id, 0])),
         turn: playerIds[0],
-        word: 'HRSH', // Hardcoded for initial version
+        word: '',
         guesses: [],
         phase: 'picking',
         timeRemaining: 60,
@@ -187,6 +187,9 @@ export class MatchEngine {
   static getMaskedState(gameId: string, gameState: any, playerId: string): any {
       if (!gameState) return gameState;
       
+      if (gameId === 'word-guesser' && gameState.turn !== playerId && !gameState.winner) {
+        return {...gameState, word: '•'.repeat(gameState.word.length)}
+      }
       if (gameId === 'imposter') {
           // Mask secretWord and imposterId for non-imposters during active gameplay
           const masked = { ...gameState };
@@ -197,6 +200,7 @@ export class MatchEngine {
                   masked.word = null;
               }
           }
+          if (!gameState.winner && playerId === gameState.imposterId) masked.word = null;
           return masked;
       }
       return gameState;
@@ -207,7 +211,7 @@ export class MatchEngine {
     let matchEnded = false;
 
     // Turn check
-    if (gameId !== 'snake-arena' && gameId !== 'typing' && gameId !== 'imposter') {
+    if (gameId === 'tic-tac-toe' || gameId === 'connect-four') {
        if (gameState.turn !== playerId) return { updated: false, matchEnded: false };
     }
 
@@ -317,6 +321,7 @@ export class MatchEngine {
         }
       }
     } else if (gameId === 'word-guesser') {
+      if (typeof action.word !== 'string' || !/^[a-z]{1,8}$/i.test(action.word)) return {updated:false,matchEnded:false};
       if (gameState.phase === 'picking' && action.type === 'PICK_WORD' && playerId === gameState.turn) {
         gameState.word = action.word.toUpperCase();
         gameState.phase = 'guessing';
@@ -373,10 +378,12 @@ export class MatchEngine {
         // Transition to discussion if all clues submitted
         if (Object.keys(gameState.clues).length === gameState.players.length) {
           gameState.phase = 'discussion';
+          gameState.timeLimit = Date.now() + (gameState.settings?.gameSettings?.discussionTime || 60)*1000;
         }
         return { updated: true, matchEnded: false };
       } else if (gameState.phase === 'discussion' && action.type === 'START_VOTING') {
         gameState.phase = 'voting';
+        gameState.timeLimit = Date.now() + (gameState.settings?.gameSettings?.votingTime || 30)*1000;
         return { updated: true, matchEnded: false };
       } else if (gameState.phase === 'voting' && action.type === 'SUBMIT_VOTE') {
         gameState.votes[playerId] = action.targetId;
@@ -385,6 +392,7 @@ export class MatchEngine {
         if (Object.keys(gameState.votes).length === gameState.players.length) {
           gameState.phase = 'reveal';
           
+          gameState.timeLimit = Date.now() + 15000;
           // Tally votes
           const counts: Record<string, number> = {};
           for (const v of Object.values(gameState.votes)) {
@@ -410,7 +418,7 @@ export class MatchEngine {
             // Kept phase as 'reveal' because frontend handles the guessing UI inside 'reveal'
           } else {
             // Civilians failed
-            gameState.winner = 'IMPOSTER';
+            gameState.winner = gameState.imposterId;
             gameState.phase = 'result';
             return { updated: true, matchEnded: true };
           }
@@ -421,7 +429,7 @@ export class MatchEngine {
         gameState.imposterGuess = guess;
         if (guess === gameState.word) {
           gameState.imposterGuessedWord = true;
-          gameState.winner = 'IMPOSTER';
+          gameState.winner = gameState.imposterId;
         } else {
           gameState.imposterGuessedWord = false;
           gameState.winner = 'CIVILIANS';
@@ -545,67 +553,6 @@ export class MatchEngine {
           }
         }
       }
-    } else if (gameId === 'imposter') {
-        if (gameState.phase === 'clue' && action.type === 'SUBMIT_CLUE') {
-            if (!gameState.clues[playerId]) {
-                const clue = typeof action.clue === 'string' ? action.clue.trim() : '';
-                const isDuplicate = Object.values(gameState.clues).some(c => (c as string).toUpperCase() === clue.toUpperCase());
-                if (clue.length > 0 && clue.length <= 20 && clue.toUpperCase() !== gameState.word.toUpperCase() && !isDuplicate) {
-                    gameState.clues[playerId] = clue;
-                    updated = true;
-                    if (Object.keys(gameState.clues).length === gameState.players.length) {
-                        gameState.phase = 'discussion';
-                        gameState.timeLimit = Date.now() + (gameState.settings?.gameSettings?.discussionTime || 60) * 1000;
-                    }
-                }
-            }
-        } else if (gameState.phase === 'discussion' && action.type === 'START_VOTING') {
-            gameState.phase = 'voting';
-            gameState.timeLimit = Date.now() + (gameState.settings?.gameSettings?.votingTime || 30) * 1000;
-            updated = true;
-        } else if (gameState.phase === 'voting' && action.type === 'SUBMIT_VOTE') {
-            gameState.votes[playerId] = action.targetId;
-            updated = true;
-            if (Object.keys(gameState.votes).length === gameState.players.length) {
-                gameState.phase = 'reveal';
-                gameState.timeLimit = Date.now() + 15000;
-            }
-        } else if (gameState.phase === 'reveal' && action.type === 'IMPOSTER_GUESS') {
-            if (playerId === gameState.imposterId) {
-                gameState.imposterGuess = action.guess;
-                if (action.guess.toUpperCase() === gameState.word.toUpperCase()) {
-                    gameState.imposterGuessedWord = true;
-                    gameState.winner = gameState.imposterId; // Imposter wins
-                } else {
-                    // Imposter loses, civilians win (represented by "CIVILIANS" or null winner depending on client logic)
-                    gameState.winner = "CIVILIANS";
-                }
-                matchEnded = true;
-                updated = true;
-            }
-        } else if (gameState.phase === 'reveal' && action.type === 'CONTINUE_REVEAL') {
-             // Tally votes
-             const counts: Record<string, number> = {};
-             for (const v of Object.values(gameState.votes)) {
-                 const target = v as string;
-                 counts[target] = (counts[target] || 0) + 1;
-             }
-             let maxVotes = 0;
-             let votedOut = null;
-             for (const [p, c] of Object.entries(counts)) {
-                 if (c > maxVotes) { maxVotes = c; votedOut = p; }
-                 else if (c === maxVotes) { votedOut = null; } // Tie
-             }
-             
-             if (votedOut === gameState.imposterId) {
-                 // Caught! Imposter has to guess word.
-             } else {
-                 // Imposter wins
-                 gameState.winner = gameState.imposterId;
-                 matchEnded = true;
-                 updated = true;
-             }
-        }
     }
 
     return { updated, matchEnded };

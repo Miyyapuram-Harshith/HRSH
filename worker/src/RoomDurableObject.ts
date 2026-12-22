@@ -279,7 +279,7 @@ export class RoomDurableObject {
 
     if (!this.teamsEnabled && (this.settings.gameSettings?.teams || this.settings.gameSettings?.teamMode)) this.initializeTeams();
     const activePlayersCount = Array.from(this.players.values()).filter(p => !p.isSpectator).length;
-    const isFull = activePlayersCount >= this.settings.maxPlayers;
+    const isFull = this.status !== 'WAITING' || activePlayersCount >= this.settings.maxPlayers;
     
     if (isFull && !this.settings.spectatorsAllowed) {
       ws.send(JSON.stringify({ type: 'ERROR', code: 'ROOM_FULL', message: 'Room is full.' }));
@@ -499,6 +499,7 @@ export class RoomDurableObject {
             p.rank = undefined;
           }
           this.broadcastState();
+          this.updateLiveIndex();
         }
         break;
     }
@@ -514,6 +515,8 @@ export class RoomDurableObject {
   }
 
   private startCountdown() {
+    const ready = [...this.players.values()].filter(p=>!p.isSpectator && p.connectionState==='CONNECTED');
+    if (ready.length < (this.settings?.gameId==='imposter'?3:2)) return;
     this.status = 'COUNTDOWN';
     this.countdownValue = this.settings?.countdownSeconds || 3;
     this.broadcastState();
@@ -572,28 +575,13 @@ export class RoomDurableObject {
     // Use MatchEngine to initialize state
     this.gameState = MatchEngine.initialize(this.settings?.gameId || '', this.settings, activePlayers);
     
-    if (this.settings?.gameId === 'snake-arena') {
+    if (['snake-arena','chess','imposter'].includes(this.settings?.gameId ?? '')) {
       if (this.gameTickTimer) clearInterval(this.gameTickTimer);
       this.gameTickTimer = setInterval(() => {
         const { updated, matchEnded } = MatchEngine.tick(this.settings?.gameId || '', this.gameState);
-        if (matchEnded) {
-          this.status = 'RESULTS';
-          if (this.gameTickTimer) { clearInterval(this.gameTickTimer); this.gameTickTimer = null; }
-        }
-        if (updated) this.broadcastState();
-      }, 150);
-    } else if (this.settings?.gameId === 'chess' || this.settings?.gameId === 'imposter') {
-      if (this.gameTickTimer) clearInterval(this.gameTickTimer);
-      this.gameTickTimer = setInterval(() => {
-        const { updated, matchEnded } = MatchEngine.tick(this.settings?.gameId || '', this.gameState);
-        if (matchEnded) {
-          this.status = 'RESULTS';
-          if (this.gameTickTimer) { clearInterval(this.gameTickTimer); this.gameTickTimer = null; }
-          this.broadcastState();
-        } else if (updated) {
-          this.broadcastState();
-        }
-      }, 1000);
+        if (matchEnded) this.endMatch();
+        else if (updated) this.broadcastState();
+      }, this.settings?.gameId === 'snake-arena' ? 150 : 1000);
     } else if (this.isRace()) {
       if (this.progressTickTimer) clearInterval(this.progressTickTimer);
       this.progressTickTimer = setInterval(() => this.tickProgressBroadcast(), 500);
@@ -618,42 +606,8 @@ export class RoomDurableObject {
       this.gameState
     );
 
-    if (matchEnded) {
-      this.status = 'RESULTS';
-      
-      // Save match to D1 Database
-      if (this.env.DB) {
-        const db = new Database(this.env.DB);
-        const playersData = Array.from(this.players.values()).filter(p => !p.isSpectator).map(p => ({
-          id: p.id,
-          score: p.progress,
-          rank: p.rank || 0,
-          metrics: { liveValue: p.liveMetricValue }
-        }));
-        
-        db.recordMatch(
-          this.settings?.gameId || 'tic-tac-toe',
-          this.settings?.mode || 'classic',
-          this.settings || {},
-          this.gameState.winner || null,
-          playersData
-        ).catch(err => console.error("Failed to save match to DB:", err));
-        
-        // Add XP to participants (e.g. 50 for win, 10 for loss/draw)
-        playersData.forEach(p => {
-          let xp = 10;
-          if (this.gameState.winner) {
-             if (p.id === this.gameState.winner) xp = 50;
-             else if (this.settings?.gameId === 'imposter' && this.gameState.winner === 'CIVILIANS' && p.id !== this.gameState.imposterId) xp = 50;
-          }
-          db.addXP(p.id, xp).catch(err => console.error("Failed to add XP:", err));
-        });
-      }
-    }
-
-    if (updated || matchEnded) {
-      this.broadcastState();
-    }
+    if (matchEnded) this.endMatch();
+    else if (updated) this.broadcastState();
   }
 
   private tickProgressBroadcast() {
@@ -699,50 +653,33 @@ export class RoomDurableObject {
 
   private endMatch() {
     if (this.status !== 'PLAYING' && this.status !== 'FINISHING') return;
-    this.tickProgressBroadcast();
+    const players = Array.from(this.players.values()).filter(p=>!p.isSpectator);
+    if (this.isRace()) {
+      this.tickProgressBroadcast();
+      players.sort((a,b)=>(a.rank ?? 0)-(b.rank ?? 0));
+      const [first,second]=players;
+      this.gameState.isDraw = !!second && first.progress===second.progress && first.liveMetricValue===second.liveMetricValue;
+      this.gameState.winner = this.gameState.isDraw ? null : first?.id ?? null;
+    }
     this.status = 'RESULTS';
-    if (this.progressTickTimer) {
-      clearInterval(this.progressTickTimer);
-      this.progressTickTimer = null;
+    if (this.progressTickTimer) clearInterval(this.progressTickTimer);
+    if (this.gameTickTimer) clearInterval(this.gameTickTimer);
+    this.progressTickTimer = this.gameTickTimer = null;
+    const {winner,imposterId}=this.gameState;
+    if (this.env.DB && this.settings) {
+      const db = new Database(this.env.DB);
+      const scores = players.map(p=>({
+        id:p.id, score:p.liveMetricValue || this.gameState.scores?.[p.id] || 0,
+        rank:p.rank ?? (winner===p.id ? 1 : 0),
+        won:winner==='CIVILIANS' ? p.id!==imposterId : winner===p.id,
+        metrics:{progress:p.progress}
+      }));
+      this.state.waitUntil(db.recordMatch(this.settings.gameId,this.settings.mode,this.settings,winner ?? null,scores)
+        .catch(err=>console.error('Match save failed',err)));
     }
-
-    
-    // Save match to D1 Database
-    if (this.env.DB && this.settings?.gameId) {
-        const db = new Database(this.env.DB);
-        const playersData = Array.from(this.players.values()).filter(p => !p.isSpectator).map(p => ({
-          id: p.id,
-          score: p.progress,
-          rank: p.rank || 0,
-          metrics: { liveValue: p.liveMetricValue }
-        }));
-        
-        // Find winner (player with highest progress, or lowest time, etc)
-        // For generic progress-based games:
-        const sorted = [...playersData].sort((a, b) => {
-            if (a.rank && b.rank) return a.rank - b.rank;
-            return b.score - a.score;
-        });
-        const winnerId = sorted.length > 0 ? sorted[0].id : null;
-        
-        db.recordMatch(
-          this.settings.gameId,
-          this.settings.mode || 'classic',
-          this.settings || {},
-          winnerId,
-          playersData
-        ).catch(err => console.error("Failed to save match to DB in endMatch:", err));
-        
-        playersData.forEach(p => {
-          const xp = p.id === winnerId ? 50 : 10;
-          db.addXP(p.id, xp).catch(err => console.error("Failed to add XP:", err));
-        });
-    }
-
     this.broadcastState();
+    this.updateLiveIndex();
   }
-
-
 
   private handleDisconnect(playerId: string) {
     const player = this.players.get(playerId);
@@ -754,9 +691,15 @@ export class RoomDurableObject {
 
     // 30 second grace period
     player.disconnectTimer = setTimeout(() => {
+      if (player.connectionState === 'CONNECTED') return;
       this.players.delete(playerId);
 
       if (this.players.size === 0) {
+        if(this.gameTickTimer) clearInterval(this.gameTickTimer);
+        if(this.countdownTimer) clearInterval(this.countdownTimer);
+        if(this.progressTickTimer) clearInterval(this.progressTickTimer);
+        this.gameState = null;
+        this.status = 'WAITING';
         this.updateLiveIndex(true);
         return;
       }
@@ -769,11 +712,7 @@ export class RoomDurableObject {
       if ((this.status === 'PLAYING' || this.status === 'FINISHING') && !player.isSpectator) {
         const { matchEnded } = MatchEngine.handleDisconnect(this.settings?.gameId || '', this.gameState, playerId);
         if (matchEnded) {
-          this.status = 'RESULTS';
-          if (this.gameTickTimer) {
-            clearInterval(this.gameTickTimer);
-            this.gameTickTimer = null;
-          }
+          this.endMatch();
         } else if (this.isRace()) {
           player.finished = true;
           this.checkMatchEnd();

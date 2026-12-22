@@ -65,7 +65,7 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
     <>
       <Confetti active={didIWin} />
       <div className="absolute inset-0 z-40 bg-surface-base/80 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-[fade-in_0.3s_ease-out]">
-        <div className="w-full max-w-md bg-surface-raised border border-border-default rounded-2xl p-6 shadow-2xl animate-[scale-in_0.4s_ease-out]">
+        <div className="w-full max-w-md max-h-[88dvh] overflow-auto bg-surface-raised border border-border-default rounded-2xl p-6 shadow-2xl animate-[scale-in_0.4s_ease-out]">
           
           <div className="text-center mb-8">
             <div className="text-5xl mb-3 animate-[bounce-in_0.5s_ease-out]">
@@ -127,13 +127,9 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
                 Play Again
               </button>
               <button 
-                onClick={() => {
-                  RoomEngine.updateSettings({}); // Or whatever returns to lobby without resetting
-                  // For now rematch returns to lobby implicitly in DO
-                }} 
-                className="flex-1 py-4 bg-surface-base border border-border-default hover:bg-surface-raised font-bold rounded-xl transition-colors active:scale-[0.98]"
-              >
-                Lobby Settings
+                onClick={() => window.location.assign('/multiplayer')}
+                className="flex-1 py-4 rounded-xl font-bold">
+                Leave room
               </button>
             </div>
           ) : (

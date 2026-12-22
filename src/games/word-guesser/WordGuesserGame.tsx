@@ -37,7 +37,7 @@ export default function WordGuesserGame({ multiplayerState, onMultiplayerAction 
             {phase === 'picking' && isMyTurn && 'Your turn to pick a word!'}
             {phase === 'picking' && !isMyTurn && 'Waiting for player to pick a word...'}
             {phase === 'guessing' && isMyTurn && `Your word is: ${word}`}
-            {phase === 'guessing' && !isMyTurn && 'Guess the word!'}
+            {phase === 'guessing' && !isMyTurn && `Guess the ${word.length}-letter word!`}
             {phase === 'round-end' && 'Round Over!'}
           </div>
         </div>
@@ -69,7 +69,7 @@ export default function WordGuesserGame({ multiplayerState, onMultiplayerAction 
                 value={inputText}
                 onChange={e => setInputText(e.target.value)}
                 placeholder="Enter a secret word..."
-                className="flex-1 bg-surface-base border border-border-default rounded-lg px-4 py-2 uppercase font-mono tracking-widest text-center focus:border-hrsh-accent outline-none"
+                className="min-w-0 flex-1 bg-surface-base border border-border-default rounded-lg px-4 py-2 uppercase font-mono tracking-widest text-center focus:border-hrsh-accent outline-none"
                 maxLength={8}
                 pattern="[a-zA-Z]+"
                 title="Letters only"
@@ -109,7 +109,7 @@ export default function WordGuesserGame({ multiplayerState, onMultiplayerAction 
                       return (
                         <div 
                           key={j} 
-                          className={`w-10 h-10 sm:w-12 sm:h-12 border-2 rounded-lg flex items-center justify-center text-xl font-bold uppercase font-mono ${bgColor} ${textColor}`}
+                          className={`w-[min(7vw,48px)] aspect-square border-2 rounded-lg flex items-center justify-center text-xl font-bold uppercase font-mono ${bgColor} ${textColor}`}
                         >
                           {char}
                         </div>
@@ -127,8 +127,8 @@ export default function WordGuesserGame({ multiplayerState, onMultiplayerAction 
                   type="text" 
                   value={inputText}
                   onChange={e => setInputText(e.target.value)}
-                  placeholder="Guess the word..."
-                  className="flex-1 bg-surface-base border-2 border-border-default rounded-xl px-4 py-3 uppercase font-mono tracking-widest text-center focus:border-hrsh-accent outline-none text-lg font-bold"
+                  minLength={word.length} maxLength={word.length} placeholder="Guess the word..."
+                  className="min-w-0 flex-1 bg-surface-base border-2 border-border-default rounded-xl px-4 py-3 uppercase font-mono tracking-widest text-center focus:border-hrsh-accent outline-none text-lg font-bold"
                   autoComplete="off"
                   pattern="[a-zA-Z]+"
                 />

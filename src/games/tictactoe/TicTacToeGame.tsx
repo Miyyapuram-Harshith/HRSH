@@ -1,16 +1,12 @@
 import type { GameComponentProps } from '../../types/game';
 
-export default function TicTacToeGame({ multiplayerState, multiplayerRole, onMultiplayerAction }: GameComponentProps) {
-  // If it's single player or not connected yet, we can render a loading or offline state
-  // But for now, Tic-Tac-Toe is multiplayer only in this implementation
-  if (!multiplayerState) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-text-muted">Waiting for game state...</div>
-      </div>
-    );
-  }
+import { BotDuel } from '../BotDuel'
 
+export default function TicTacToeGame(props:GameComponentProps) {
+  return props.multiplayerState ? <Board {...props}/> : <BotDuel game="tic-tac-toe" Board={Board} {...props}/>
+}
+
+function Board({ multiplayerState, multiplayerRole, onMultiplayerAction }: GameComponentProps) {
   const { board, turn, players, winner, winningLine, isDraw } = multiplayerState;
   
   // Figure out if it's my turn
@@ -57,7 +53,7 @@ export default function TicTacToeGame({ multiplayerState, multiplayerRole, onMul
           const isWinningCell = winningLine?.includes(i);
           return (
             <button
-              key={i}
+              key={i} aria-label={`Square ${i+1} ${cell || "empty"}`}
               onClick={() => handleCellClick(i)}
               disabled={!isMyTurn || winner || isDraw || cell !== null}
               className={`

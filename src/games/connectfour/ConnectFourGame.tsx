@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import type { GameComponentProps } from '../../types/game';
 
-export default function ConnectFourGame({ multiplayerState, multiplayerRole, onMultiplayerAction }: GameComponentProps) {
-  const [hoverCol, setHoverCol] = useState<number | null>(null);
+import { BotDuel } from '../BotDuel'
 
-  if (!multiplayerState) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-text-muted">Waiting for game state...</div>
-      </div>
-    );
-  }
+export default function ConnectFourGame(props:GameComponentProps) {
+  return props.multiplayerState ? <Board {...props}/> : <BotDuel game="connect-four" Board={Board} {...props}/>
+}
+
+function Board({ multiplayerState, multiplayerRole, onMultiplayerAction }: GameComponentProps) {
+  const [hoverCol, setHoverCol] = useState<number | null>(null);
 
   const { board, turn, players, winner, isDraw } = multiplayerState;
   
@@ -55,7 +53,9 @@ export default function ConnectFourGame({ multiplayerState, multiplayerRole, onM
             row.map((cell: string | null, c: number) => (
               <div 
                 key={`${r}-${c}`}
-                className="w-10 h-10 sm:w-14 sm:h-14 bg-surface-base rounded-full overflow-hidden relative shadow-inner cursor-pointer transition-transform"
+                role="button" tabIndex={r===0?0:-1} aria-label={`Drop in column ${c+1}`}
+                onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();handleColumnClick(c)}}}
+                className="w-[min(10vw,56px)] aspect-square bg-surface-base rounded-full overflow-hidden relative shadow-inner cursor-pointer transition-transform"
                 onClick={() => handleColumnClick(c)}
                 onMouseEnter={() => setHoverCol(c)}
                 onMouseLeave={() => setHoverCol(null)}

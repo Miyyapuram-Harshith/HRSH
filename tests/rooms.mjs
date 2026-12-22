@@ -11,6 +11,7 @@ const room = await post('/api/create-room',{gameId:'typing', countdownSeconds:1,
 assert.match(room.roomCode,/^[A-Z0-9]{5}$/)
 assert.equal(room.roomUrl, '/room/' + room.roomCode)
 assert.equal(room.roomId, room.roomCode)
+const ids = []
 const sockets = []
 const states = []
 async function until(check) {
@@ -23,6 +24,7 @@ async function until(check) {
 try {
   for (const i of [0,1]) {
     const id = crypto.randomUUID()
+    ids.push(id)
     const name = 'Rocket'+i
     assert.equal((await post('/api/player/sync',{id,name})).name,name)
     const socket = new WebSocket('ws://localhost:8787/api/room/'+room.roomCode+'?playerId='+id+'&playerName='+name)
@@ -48,6 +50,10 @@ try {
   assert.equal(states[0].players[1].rank,1)
   sockets[0].send(JSON.stringify({type:'REMATCH'}))
   await until(()=>states.every(s=>s.status==='WAITING'))
+  await wait(450)
+  const winner=await (await fetch(base+'/api/player/'+ids[1])).json()
+  assert.equal(winner.wins,1)
+  assert.equal(winner.xp,50)
   console.log('D1, room code, two clients, shared passage, results and rematch passed')
 } finally {
   sockets.forEach(s=>s.close())

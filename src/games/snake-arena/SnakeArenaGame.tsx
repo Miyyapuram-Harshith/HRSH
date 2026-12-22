@@ -33,6 +33,7 @@ export default function SnakeArenaGame({ multiplayerState, onMultiplayerAction }
     }
 
     if (newDir && onMultiplayerAction) {
+      e.preventDefault();
       onMultiplayerAction({ type: 'CHANGE_DIR', dir: newDir });
     }
   }, [multiplayerState, onMultiplayerAction]);
@@ -124,7 +125,7 @@ export default function SnakeArenaGame({ multiplayerState, onMultiplayerAction }
         {/* Render Food */}
         {food && (
           <div
-            className="absolute rounded-full bg-status-danger shadow-[0_0_10px_rgba(239,68,68,0.9)] animate-pulse"
+            className="absolute rounded-full bg-status-error shadow-[0_0_10px_rgba(239,68,68,0.9)] animate-pulse"
             style={{
               left: `${(food.x / gridSize.w) * 100}%`,
               top: `${(food.y / gridSize.h) * 100}%`,
@@ -135,6 +136,11 @@ export default function SnakeArenaGame({ multiplayerState, onMultiplayerAction }
         )}
       </div>
 
+      <div className="flex gap-2 mt-3">
+        {['←','↑','↓','→'].map((arrow,i)=><button key={arrow} aria-label={['Left','Up','Down','Right'][i]}
+          className="touch-manipulation w-12 h-12 rounded-xl bg-surface-overlay font-black text-xl"
+          onClick={()=>onMultiplayerAction?.({type:'CHANGE_DIR',dir:{x:[-1,0,0,1][i],y:[0,-1,1,0][i]}})}>{arrow}</button>)}
+      </div>
       <div className="mt-4 text-xs text-text-muted font-medium">Use WASD or Arrow Keys to navigate your snake</div>
     </div>
   );

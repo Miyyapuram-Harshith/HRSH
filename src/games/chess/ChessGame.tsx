@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import { useRoomStore } from '../../stores/roomStore';
@@ -8,10 +8,9 @@ export default function ChessGame({
   multiplayerRole,
   onMultiplayerAction,
 }: any) {
-  const [chess] = useState(new Chess());
-  const [fen, setFen] = useState(multiplayerState?.fen || 'start');
+  const fen = multiplayerState.fen;
   const [displayClocks, setDisplayClocks] = useState({ w: 0, b: 0 });
-  const clockInterval = useRef<any>(null);
+
   const room = useRoomStore();
 
   const isWhite = multiplayerRole === 'player1';
@@ -19,40 +18,17 @@ export default function ChessGame({
   const isSpectator = multiplayerRole === 'spectator';
   const myColor = isWhite ? 'white' : (isBlack ? 'black' : 'white');
 
-  // Sync state
+  const {turn, whiteId, clocks, lastMoveTime} = multiplayerState
   useEffect(() => {
-    if (multiplayerState) {
-      if (multiplayerState.fen !== fen) {
-        chess.load(multiplayerState.fen);
-        setFen(multiplayerState.fen);
-      }
-      setDisplayClocks(multiplayerState.clocks || { w: 0, b: 0 });
+    function tick() {
+      const key = turn === whiteId ? 'w' : 'b'
+      const seconds = Math.floor((Date.now()-lastMoveTime)/1000)
+      setDisplayClocks({...clocks,[key]:Math.max(0,clocks[key]-seconds)})
     }
-  }, [multiplayerState, fen, chess]);
-
-  // Local clock ticking for smooth display
-  useEffect(() => {
-    if (!multiplayerState || multiplayerState.winner || multiplayerState.isDraw) {
-      if (clockInterval.current) clearInterval(clockInterval.current);
-      return;
-    }
-
-    if (clockInterval.current) clearInterval(clockInterval.current);
-    clockInterval.current = setInterval(() => {
-      const isWhiteTurn = multiplayerState.turn === multiplayerState.whiteId;
-      const key = isWhiteTurn ? 'w' : 'b';
-      
-      setDisplayClocks(prev => {
-        const next = { ...prev };
-        next[key] = Math.max(0, next[key] - 1);
-        return next;
-      });
-    }, 1000);
-
-    return () => {
-      if (clockInterval.current) clearInterval(clockInterval.current);
-    };
-  }, [multiplayerState?.turn, multiplayerState?.lastMoveTime, multiplayerState?.winner, multiplayerState?.isDraw]);
+    tick()
+    const timer = setInterval(tick, 500)
+    return () => clearInterval(timer)
+  }, [turn, whiteId, clocks, lastMoveTime])
 
   function makeAMove(move: any) {
     if (isSpectator) return false;
@@ -63,12 +39,12 @@ export default function ChessGame({
     try {
       const result = gameCopy.move(move);
       if (result) {
-        setFen(gameCopy.fen());
+
         // Send move to server
         onMultiplayerAction({ type: 'MOVE', move: result.san });
         return true;
       }
-    } catch (e) {
+    } catch {
       return false;
     }
     return false;
@@ -118,15 +94,12 @@ export default function ChessGame({
 
         {/* Board */}
         <div className="rounded-xl overflow-hidden border-4 border-border-default shadow-2xl">
-          <Chessboard
-            {...({ position: fen } as any)}
-            onPieceDrop={onDrop}
-            boardOrientation={myColor}
-            customDarkSquareStyle={{ backgroundColor: '#779556' }}
-            customLightSquareStyle={{ backgroundColor: '#ebecd0' }}
-            animationDuration={200}
-            arePiecesDraggable={!isSpectator && !multiplayerState?.winner && !multiplayerState?.isDraw}
-          />
+          <Chessboard options={{
+            position: fen,
+            boardOrientation: myColor,
+            allowDragging: !isSpectator,
+            onPieceDrop: ({sourceSquare,targetSquare}) => !!targetSquare && onDrop(sourceSquare,targetSquare),
+          }}/>
         </div>
 
         {/* My Info */}
