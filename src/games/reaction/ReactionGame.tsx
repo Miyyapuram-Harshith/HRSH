@@ -29,7 +29,7 @@ function getComboTitle(streak: number): string | null {
   return null;
 }
 
-function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentProps) {
+function ReactionGame({ isPaused, onGameStart, onGameEnd, onScoreUpdate }: GameComponentProps) {
   const { settings } = usePlayerStore();
   const customization = (settings as any)?.customizations?.['reaction'] || {};
   const theme = customization.theme || 'classic';
@@ -84,7 +84,24 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
     }, delay);
   }, [onGameStart, mode]);
 
+  // A signal that fired behind a pause overlay would invalidate the reaction time.
+  const interrupted = useRef(false);
+  useEffect(() => {
+    if (isPaused && ['ready', 'fake', 'go'].includes(phase)) {
+      if (timeout.current) clearTimeout(timeout.current);
+      if (fakeTimeout.current) clearTimeout(fakeTimeout.current);
+      interrupted.current = true;
+    } else if (!isPaused && interrupted.current) {
+      const timer = setTimeout(() => {
+        interrupted.current = false;
+        startRound();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isPaused, phase, startRound]);
+
   const handleClick = useCallback(() => {
+    if (isPaused || interrupted.current) return;
     switch (phase) {
       case 'waiting':
         startRound();
@@ -185,7 +202,7 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
       default:
         break;
     }
-  }, [phase, times, round, startRound, onGameEnd, onScoreUpdate, falseStarts, mode]);
+  }, [isPaused, phase, times, round, startRound, onGameEnd, onScoreUpdate, falseStarts, mode]);
 
   useEffect(() => {
     return () => {
@@ -257,7 +274,8 @@ function ReactionGame({ onGameStart, onGameEnd, onScoreUpdate }: GameComponentPr
 
       {/* Main interaction area */}
       <button
-        onClick={handleClick}
+        onPointerDown={e => { if (e.isPrimary && e.button === 0) handleClick(); }}
+        onClick={e => { if (e.detail === 0) handleClick(); }}
         className={`w-full aspect-[4/3] max-w-lg mx-auto rounded-2xl ${config.bgClass} flex flex-col items-center justify-center cursor-pointer transition-colors duration-100 select-none border border-border-default shadow-lg relative overflow-hidden`}
         style={{ ...config.bgStyle, WebkitTapHighlightColor: 'transparent' }}
       >

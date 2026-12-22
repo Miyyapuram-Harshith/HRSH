@@ -1,3 +1,4 @@
+import { useGameClock } from '../useGameClock';
 import { useState, useCallback, useRef } from 'react';
 import { usePlayerStore } from '../../stores/playerStore';
 import type { GameComponentProps, GameResult } from '../../types/game';
@@ -91,11 +92,9 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
   const [board, setBoard] = useState<Cell[][] | null>(null);
   const [gameOver, setGameOver] = useState(false);
   const [won, setWon] = useState(false);
-  const [time, setTime] = useState(0);
+  const [flagMode, setFlagMode] = useState(false);
   const [flagCount, setFlagCount] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const startTime = useRef(0);
-  const started = useRef(false);
+  const {time, duration, resetClock} = useGameClock(!!board && !gameOver && !isPaused);
   const movesRef = useRef(0);
 
   const preset = PRESETS[difficulty];
@@ -104,12 +103,11 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
     setBoard(null);
     setGameOver(false);
     setWon(false);
-    setTime(0);
+    resetClock();
+    setFlagMode(false);
     setFlagCount(0);
-    started.current = false;
     movesRef.current = 0;
-    if (timerRef.current) clearInterval(timerRef.current);
-  }, []);
+  }, [resetClock]);
 
   const handleReveal = useCallback((r: number, c: number) => {
     if (gameOver || isPaused) return;
@@ -119,12 +117,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
     // First click — create board with safe zone
     if (!currentBoard) {
       currentBoard = createBoard(preset.rows, preset.cols, preset.mines, r, c);
-      started.current = true;
-      startTime.current = Date.now();
       onGameStart();
-      timerRef.current = setInterval(() => {
-        setTime(Math.floor((Date.now() - startTime.current) / 1000));
-      }, 1000);
     }
 
     const cell = currentBoard[r][c];
@@ -139,7 +132,6 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
       );
       setBoard(revealedBoard);
       setGameOver(true);
-      if (timerRef.current) clearInterval(timerRef.current);
 
       if (isMultiplayer && onMultiplayerAction) {
         onMultiplayerAction({ type: 'LOSE' });
@@ -150,7 +142,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
           mode: difficulty,
           score: Math.max(0, preset.mines * 100 - time * 10),
           won: false,
-          duration: Date.now() - startTime.current,
+          duration: duration(),
           moves: movesRef.current,
           personalBest: false,
           data: { difficulty, time },
@@ -180,7 +172,6 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
     if (revealedCount === safeCells) {
       setGameOver(true);
       setWon(true);
-      if (timerRef.current) clearInterval(timerRef.current);
 
       if (isMultiplayer && onMultiplayerAction) {
         onMultiplayerAction({ type: 'WIN', time });
@@ -191,7 +182,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
           mode: difficulty,
           score: finalScore,
           won: true,
-          duration: Date.now() - startTime.current,
+          duration: duration(),
           moves: movesRef.current,
           personalBest: false,
           data: { difficulty, time },
@@ -200,7 +191,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
         onGameEnd(result);
       }
     }
-  }, [board, gameOver, isPaused, preset, difficulty, time, onGameStart, onGameEnd, onScoreUpdate, isMultiplayer, onMultiplayerAction, onMatchProgress]);
+  }, [board, gameOver, isPaused, preset, difficulty, duration, time, onGameStart, onGameEnd, onScoreUpdate, isMultiplayer, onMultiplayerAction, onMatchProgress]);
 
   const handleFlag = useCallback((e: React.MouseEvent | React.TouchEvent, r: number, c: number) => {
     e.preventDefault();
@@ -257,6 +248,9 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
           <span className="text-sm">💣</span>
           <span className="font-mono text-sm font-bold">{preset.mines - flagCount}</span>
         </div>
+        <button type="button" aria-pressed={flagMode} disabled={!board}
+          className="rounded-lg px-3 py-2 disabled:opacity-50 aria-pressed:bg-hrsh-accent"
+          onClick={() => setFlagMode(active => !active)}>🚩 Flag</button>
         <button
           onClick={startNewGame}
           className="text-xl hover:scale-110 transition-transform"
@@ -282,7 +276,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
             row.map((cell, c) => (
               <button
                 key={`${r}-${c}`}
-                onClick={() => handleReveal(r, c)}
+                onClick={e => flagMode ? handleFlag(e, r, c) : handleReveal(r, c)}
                 onContextMenu={(e) => handleFlag(e, r, c)}
                 disabled={gameOver}
                 className={`
@@ -307,7 +301,7 @@ function MinesweeperGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, mult
       {/* Controls hint */}
       <div className="mt-3 text-center text-text-muted text-xs">
         <span className="hidden lg:inline">Click to reveal · Right-click to flag</span>
-        <span className="lg:hidden">Tap to reveal · Long-press to flag</span>
+        <span className="lg:hidden">{flagMode ? 'Tap to mark a mine · Turn Flag off to reveal' : 'Tap to reveal · Use Flag to mark mines'}</span>
       </div>
     </div>
   );

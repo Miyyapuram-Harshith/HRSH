@@ -1,3 +1,4 @@
+import { useGameClock } from '../useGameClock';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { usePlayerStore } from '../../stores/playerStore';
 import type { GameComponentProps, GameResult } from '../../types/game';
@@ -81,10 +82,8 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
   const [selected, setSelected] = useState<[number, number] | null>(null);
   const [noteMode, setNoteMode] = useState(false);
   const [errors, setErrors] = useState<Set<string>>(new Set());
-  const [time, setTime] = useState(0);
   const [gameOver, setGameOver] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const startTime = useRef(0);
+  const {time, duration, resetClock} = useGameClock(!!board && !gameOver && !isPaused);
   const movesRef = useRef(0);
 
   const startNewGame = useCallback((diff: 'easy' | 'medium' | 'hard') => {
@@ -95,18 +94,13 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
     setNotes(Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set<number>())));
     setSelected(null);
     setErrors(new Set());
-    setTime(0);
+    resetClock();
     setGameOver(false);
     setDifficulty(diff);
     movesRef.current = 0;
-    startTime.current = Date.now();
     onGameStart();
 
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setTime(Math.floor((Date.now() - startTime.current) / 1000));
-    }, 1000);
-  }, [onGameStart]);
+  }, [onGameStart, resetClock]);
 
   const handleCellClick = (r: number, c: number) => {
     if (gameOver || isPaused) return;
@@ -154,7 +148,6 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
     const isComplete = newBoard.every((row, ri) => row.every((cell, ci) => cell === solution[ri][ci]));
     if (isComplete) {
       setGameOver(true);
-      if (timerRef.current) clearInterval(timerRef.current);
 
       const score = Math.max(100, 1000 - time * 2 - newErrors.size * 50);
       const result: GameResult = {
@@ -162,7 +155,7 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
         mode: difficulty,
         score,
         won: true,
-        duration: Date.now() - startTime.current,
+        duration: duration(),
         moves: movesRef.current,
         personalBest: false,
         data: { difficulty, time, errors: errors.size },
@@ -170,7 +163,7 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
       };
       onGameEnd(result);
     }
-  }, [selected, board, puzzle, solution, noteMode, notes, errors, gameOver, isPaused, time, difficulty, onGameEnd, onScoreUpdate]);
+  }, [selected, board, puzzle, solution, noteMode, notes, errors, gameOver, isPaused, duration, time, difficulty, onGameEnd, onScoreUpdate]);
 
   const handleClear = useCallback(() => {
     if (!selected || !board || !puzzle || gameOver || isPaused) return;
@@ -212,11 +205,6 @@ function SudokuGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused }: GameCom
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [selected, handleNumberInput, handleClear, gameOver, isPaused]);
-
-  // Cleanup timer
-  useEffect(() => {
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, []);
 
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
 

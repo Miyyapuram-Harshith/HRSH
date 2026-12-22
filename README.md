@@ -27,6 +27,16 @@ node tests/search.mjs
 
 With the local Worker running, `npm run test:rooms` creates two temporary players and a private room in local storage. It checks the code, URL, shared typing challenge, standings, rematch and D1 win and XP updates.
 
+For browser checks, use Chrome and a local Worker with the latest build. The optional Playwright tests use separate browser contexts and block external HTTP requests.
+
+```sh
+npm install --no-save --package-lock=false playwright
+node tests/controls.cjs
+node tests/lobby.cjs
+```
+
+Set `HRSH_URL` to override the default local origin. The controls test simulates slow profile sync and checks keyboard and touch input. The lobby test deliberately waits twice so the room can hibernate before Ready and between turns.
+
 ## Adding a game
 
 Register its metadata and lazy import in `src/data/games.ts`. The build uses the registry to generate game pages and the sitemap. The canonical site origin is defined in `src/data/seo.ts` and referenced in `public/robots.txt`. Shared match rules live in `worker/src/MatchEngine.ts`. The room URL, WebSocket and visible invite code use the same five-character ID.
