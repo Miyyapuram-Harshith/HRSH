@@ -25,67 +25,6 @@ export default function GamePage() {
 
     AnalyticsEngine.track('GAME_OPEN', { gameId: game.id });
 
-    // 1. Dynamic Page Title
-    const originalTitle = document.title;
-    document.title = `${game.title} - Play Free Online | HRSH Game Arcade`;
-
-    // 2. Dynamic Meta Description & Tags
-    const setMeta = (name: string, content: string, isProp = false) => {
-      const attr = isProp ? 'property' : 'name';
-      let el = document.querySelector(`meta[${attr}="${name}"]`) as HTMLMetaElement | null;
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute(attr, name);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', content);
-    };
-
-    setMeta('description', `${game.description} Play free on HRSH Arcade without downloads on mobile and desktop.`);
-    setMeta('keywords', `${game.title.toLowerCase()}, ${game.tags.join(', ')}, free online game, browser game, play ${game.slug}, html5 arcade`);
-    setMeta('og:title', `${game.title} - Play Free Online | HRSH Arcade`, true);
-    setMeta('og:description', game.shortDescription, true);
-    setMeta('og:type', 'game', true);
-    setMeta('og:url', window.location.href, true);
-
-    // 3. Dynamic VideoGame Schema.org JSON-LD Structured Data
-    const scriptId = 'game-schema-ld-json';
-    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
-    if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.type = 'application/ld+json';
-      document.head.appendChild(script);
-    }
-
-    const schemaData = {
-      '@context': 'https://schema.org',
-      '@type': 'VideoGame',
-      name: game.title,
-      description: game.description,
-      genre: game.tags,
-      playMode: game.multiplayer ? 'MultiPlayer' : 'SinglePlayer',
-      applicationCategory: 'Game',
-      operatingSystem: 'Any',
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-        availability: 'https://schema.org/InStock',
-      },
-      publisher: {
-        '@type': 'Organization',
-        name: 'HRSH Arcade',
-      },
-    };
-
-    script.textContent = JSON.stringify(schemaData);
-
-    return () => {
-      document.title = originalTitle;
-      const el = document.getElementById(scriptId);
-      if (el) el.remove();
-    };
   }, [game]);
 
   useEffect(() => {
@@ -272,8 +211,7 @@ export default function GamePage() {
               </>
             ) : (
               <>
-                <li><strong>Consistency is key:</strong> Plan several moves in advance to avoid getting boxed into corners.</li>
-                <li><strong>Daily quests:</strong> Complete daily challenges to earn bonus coins and unlock rare stickers.</li>
+                <li>{game.id==='typing'?'Aim for steady accuracy first. Use the missed-word drill after a round to practice harder keys.':game.multiplayer?'Choose Play with friends, then share the five-character room code with your group.':'Try one short round to learn the controls, then compare your score with your personal best.'}</li>
               </>
             )}
           </ul>
@@ -290,7 +228,7 @@ export default function GamePage() {
           </div>
           <div>
             <h3 className="font-semibold text-text-primary">Can I play {game.title} on mobile devices?</h3>
-            <p className="text-text-secondary mt-0.5">Absolutely. {game.title} is fully responsive with intuitive touch screen controls, optimized for iPhone, iPad, Android, and tablets.</p>
+            <p className="text-text-secondary mt-0.5">{game.controls.touch ? 'Yes. You can play in a mobile browser with touch controls.' : 'For this game, use a desktop browser with a keyboard.'}</p>
           </div>
         </div>
       </div>

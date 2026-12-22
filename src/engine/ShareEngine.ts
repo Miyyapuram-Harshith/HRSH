@@ -22,9 +22,9 @@ export class ShareEngine {
     await this.executeShare(text, `HRSH - ${gameName} Result`);
   }
 
-  static async shareChallenge(gameId: string, challengeId: string) {
+  static async shareChallenge(gameId: string, _challengeId: string) {
     const game = GameRegistry.get(gameId);
-    const text = `I've challenged you to a game of ${game?.title || 'HRSH'}! 🎮\n\nAccept the challenge: ${window.location.origin}/challenge/${challengeId}`;
+    const text = `I've challenged you to a game of ${game?.title || 'HRSH'}! 🎮\n\nAccept the challenge: ${window.location.origin}/games/${game?.slug || ''}`;
     await this.executeShare(text, 'HRSH Challenge');
   }
 

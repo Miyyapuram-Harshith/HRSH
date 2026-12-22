@@ -1,6 +1,7 @@
 import { useEffect, Suspense, lazy } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { usePlayerStore } from './stores/playerStore';
+import { PageMetadata } from './components/shared/PageMetadata';
 import { AppShell } from './components/layout/AppShell';
 import { Onboarding } from './components/shared/Onboarding';
 import { AchievementToast } from './components/shared/AchievementToast';
@@ -51,6 +52,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+      <PageMetadata />
       {isLoading ? (
         <div className="flex items-center justify-center min-h-screen bg-surface-base">
           <div className="flex flex-col items-center gap-4 animate-[fade-in_0.3s_ease-out]">

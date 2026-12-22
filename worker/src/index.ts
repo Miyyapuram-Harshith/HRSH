@@ -137,6 +137,10 @@ export default {
           response = await env.ASSETS.fetch(new Request(indexUrl, request));
         }
         
+        if (url.pathname.startsWith('/room/') || url.pathname === '/profile') {
+          response = new Response(response.body,response);
+          response.headers.set('X-Robots-Tag','noindex, nofollow');
+        }
         return response;
       } catch (err) {
         return new Response('Internal Error fetching assets', { status: 500 });

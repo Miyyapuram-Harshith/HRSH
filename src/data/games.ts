@@ -5,7 +5,7 @@
 // Adding a new game = adding an entry here + creating the component.
 // ============================================================
 
-import { GameRegistry } from '../engine/GameRegistry';
+import { GameRegistry } from '../engine/GameRegistry.ts';
 import type { GameMetadata } from '../types/game';
 import {
   GAME_SCHEMAS,
@@ -16,7 +16,7 @@ import {
   defaultMinesweeperCustomization,
   defaultSudokuCustomization,
   defaultTypingCustomization
-} from './gameSchemas';
+} from './gameSchemas.ts';
 
 const games: GameMetadata[] = [
   // ---- SOLO ----

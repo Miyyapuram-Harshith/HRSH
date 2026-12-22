@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/search.mjs",
     "lint": "oxlint",
+    "test": "node tests/typing.mjs && node tests/matches.mjs",
+    "test:rooms": "node tests/rooms.mjs",
+    "check:worker": "tsc --noEmit --skipLibCheck --types @cloudflare/workers-types,react --target es2022 --module esnext --moduleResolution bundler --ignoreConfig worker/src/index.ts",
     "preview": "vite preview"
   },
   "dependencies": {
