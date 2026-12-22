@@ -7,7 +7,7 @@ export interface RoomSettings {
   gameId: string;
   mode: string;
   maxPlayers: number;
-  visibility: 'private' | 'public';
+  visibility: 'private' | 'public' | 'unlisted';
   roomName: string;
   spectatorsAllowed: boolean;
   autoStartWhenFull: boolean;
@@ -35,6 +35,15 @@ interface Player {
 }
 
 type RoomStatus = 'WAITING' | 'READY' | 'COUNTDOWN' | 'PLAYING' | 'FINISHING' | 'RESULTS' | 'CLOSED';
+
+interface SleepingRoom {
+  roomId: string;
+  version: number;
+  status: RoomStatus;
+  teams: Array<{id: string; name: string; color: string; joinCode: string}>;
+  gameState: unknown;
+  players: Omit<Player, 'ws' | 'disconnectTimer'>[];
+}
 
 export class RoomDurableObject {
   private state: DurableObjectState;
@@ -79,6 +88,27 @@ export class RoomDurableObject {
       this.gameSettings = (await this.state.storage.get('gameSettings')) || {};
 
       this.createdAt = (await this.state.storage.get('createdAt')) || Date.now();
+
+      // A hibernated object wakes on a message without another fetch or JOIN.
+      // Match only sockets that actually finished the join handshake.
+      const sockets = new Map<string, WebSocket>();
+      for (const ws of this.state.getWebSockets()) {
+        const info = ws.deserializeAttachment();
+        if (info?.joined) sockets.set(info.playerId, ws);
+      }
+      if (!sockets.size) return;
+      const saved = await this.state.storage.get<SleepingRoom>('sleepingRoom');
+      if (!saved) return;
+      this.roomId = saved.roomId;
+      this.version = saved.version;
+      this.status = saved.status;
+      this.teams = saved.teams;
+      this.teamsEnabled = saved.teams.length > 0;
+      this.gameState = saved.gameState;
+      for (const player of saved.players) {
+        const ws = sockets.get(player.id);
+        if (ws) this.players.set(player.id, { ...player, ws });
+      }
     });
   }
 
@@ -217,6 +247,11 @@ export class RoomDurableObject {
     // Check if player is already in room (reconnect)
     const existingPlayer = this.players.get(playerId);
     if (existingPlayer) {
+      if (existingPlayer.ws && existingPlayer.ws !== ws) {
+        existingPlayer.ws.serializeAttachment({playerId, joined:false});
+        existingPlayer.ws.close(4001, 'Another tab joined this room');
+      }
+      ws.serializeAttachment({playerId, joined:true});
       existingPlayer.ws = ws;
       existingPlayer.name = playerName || existingPlayer.name;
       if (customization) {
@@ -337,6 +372,7 @@ export class RoomDurableObject {
       teamId: assignedTeamId
     };
 
+    ws.serializeAttachment({playerId, joined:true});
     this.players.set(playerId, player);
     
     ws.send(JSON.stringify({ type: 'ROOM_JOINED' }));
@@ -394,21 +430,22 @@ export class RoomDurableObject {
         break;
 
       case 'JOIN_TEAM':
-        if (this.status === 'WAITING' && this.teamsEnabled) {
+        if (this.status === 'WAITING' && this.teamsEnabled && !player.isSpectator) {
           const teamCode = msg.teamCode?.toUpperCase();
           const targetTeam = this.teams.find(t => t.joinCode === teamCode);
           if (targetTeam) {
             // Validate capacity
             const teamMembers = Array.from(this.players.values()).filter(p => p.teamId === targetTeam.id);
-            const teamSizeLimit = this.settings?.gameSettings?.teamSize || 5; // default 5
-            if (teamMembers.length < teamSizeLimit) {
+            const teamSizeLimit = this.settings?.gameSettings?.teamSize ||
+              Math.ceil((this.settings?.maxPlayers || 2) / this.teams.length);
+            if (player.teamId === targetTeam.id || teamMembers.length < teamSizeLimit) {
               player.teamId = targetTeam.id;
               this.broadcastState();
             } else {
-              player.ws?.send(JSON.stringify({ type: 'ERROR', message: 'Team is full.' }));
+              player.ws?.send(JSON.stringify({ type: 'TEAM_ERROR', message: 'Team is full.' }));
             }
           } else {
-            player.ws?.send(JSON.stringify({ type: 'ERROR', message: 'Invalid team code.' }));
+            player.ws?.send(JSON.stringify({ type: 'TEAM_ERROR', message: 'Invalid team code.' }));
           }
         }
         break;
@@ -421,8 +458,8 @@ export class RoomDurableObject {
         break;
 
       case 'TOGGLE_READY':
-        if (this.status === 'WAITING') {
-          player.isReady = !player.isReady;
+        if (this.status === 'WAITING' && !player.isSpectator) {
+          player.isReady = typeof msg.ready === 'boolean' ? msg.ready : !player.isReady;
           this.broadcastState();
           this.checkAutoStart();
         }
@@ -434,13 +471,17 @@ export class RoomDurableObject {
         }
         break;
 
+      case 'LEAVE_ROOM':
+        this.handleDisconnect(playerId, true);
+        break;
+
       case 'KICK_PLAYER':
         if (player.isHost && msg.targetId && msg.targetId !== playerId) {
           const target = this.players.get(msg.targetId);
           if (target && target.ws) {
             target.ws.send(JSON.stringify({ type: 'KICKED' }));
             target.ws.close();
-            this.handleDisconnect(msg.targetId);
+            this.handleDisconnect(msg.targetId, true);
           }
         }
         break;
@@ -521,6 +562,7 @@ export class RoomDurableObject {
     this.status = 'COUNTDOWN';
     this.countdownValue = this.settings?.countdownSeconds || 3;
     this.broadcastState();
+    this.updateLiveIndex();
 
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     
@@ -570,9 +612,12 @@ export class RoomDurableObject {
 
   private startGame() {
     this.status = 'PLAYING';
-    
-    const activePlayers = Array.from(this.players.values()).filter(p => !p.isSpectator);
-    
+    // Players still in the reconnect grace period cannot participate in this round.
+    for (const p of this.players.values()) {
+      if (p.connectionState === 'DISCONNECTED') p.isSpectator = true;
+    }
+    const activePlayers = Array.from(this.players.values()).filter(p => !p.isSpectator && p.connectionState === 'CONNECTED');
+
     // Use MatchEngine to initialize state
     this.gameState = MatchEngine.initialize(this.settings?.gameId || '', this.settings, activePlayers);
     
@@ -682,16 +727,22 @@ export class RoomDurableObject {
     this.updateLiveIndex();
   }
 
-  private handleDisconnect(playerId: string) {
+  private handleDisconnect(playerId: string, immediate = false) {
     const player = this.players.get(playerId);
     if (!player) return;
 
+    if (player.ws?.readyState === WebSocket.OPEN) player.ws.serializeAttachment({playerId, joined:false});
     player.connectionState = 'DISCONNECTED';
+    player.isReady = false;
     player.ws = undefined;
-    this.broadcastState();
+    if (this.status === 'COUNTDOWN' && !player.isSpectator) {
+      clearInterval(this.countdownTimer);
+      this.countdownValue = 0;
+      this.status = 'WAITING';
+      this.updateLiveIndex();
+    }
 
-    // 30 second grace period
-    player.disconnectTimer = setTimeout(() => {
+    const remove = () => {
       if (player.connectionState === 'CONNECTED') return;
       this.players.delete(playerId);
 
@@ -701,13 +752,18 @@ export class RoomDurableObject {
         if(this.progressTickTimer) clearInterval(this.progressTickTimer);
         this.gameState = null;
         this.status = 'WAITING';
+        this.state.storage.delete('sleepingRoom');
         this.updateLiveIndex(true);
         return;
       }
 
       if (player.isHost) {
-        const nextHost = Array.from(this.players.values()).find(p => p.connectionState === 'CONNECTED');
-        if (nextHost) nextHost.isHost = true;
+        const remaining = [...this.players.values()].filter(p => p.connectionState === 'CONNECTED');
+        const nextHost = remaining.find(p => !p.isSpectator) ?? remaining[0];
+        if (nextHost) {
+          nextHost.isHost = true;
+          if (this.status === 'WAITING') nextHost.isSpectator = false;
+        }
       }
 
       if ((this.status === 'PLAYING' || this.status === 'FINISHING') && !player.isSpectator) {
@@ -722,7 +778,12 @@ export class RoomDurableObject {
 
       this.broadcastState();
       this.updateLiveIndex();
-    }, 30000);
+    };
+    if (immediate) remove();
+    else {
+      this.broadcastState();
+      player.disconnectTimer = setTimeout(remove, 30000);
+    }
   }
 
   private broadcastState() {
@@ -742,9 +803,17 @@ export class RoomDurableObject {
       finished: p.finished
     }));
 
+    // Timed matches keep the object awake. Avoid a storage write on every frame.
+    if (this.status === 'WAITING' || this.status === 'RESULTS' ||
+        (this.status === 'PLAYING' && !this.gameTickTimer && !this.progressTickTimer)) {
+      this.state.storage.put<SleepingRoom>('sleepingRoom', {
+        roomId: this.roomId, version: this.version, status: this.status,
+        players: clientPlayers, gameState: this.gameState, teams: this.teams,
+      });
+    }
     for (const p of this.players.values()) {
       if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-        
+
         // Mask state per player if needed
         let playerGameState = this.gameState;
         if (this.gameState && this.settings?.gameId) {
@@ -773,7 +842,7 @@ export class RoomDurableObject {
   }
 
   private updateLiveIndex(remove = false) {
-    if (this.settings?.visibility === 'private') {
+    if (this.settings?.visibility !== 'public') {
       remove = true;
     }
 
@@ -801,9 +870,9 @@ export class RoomDurableObject {
       }
     };
 
-    liveIndex.fetch('http://internal/api/live/update', {
+    this.state.waitUntil(liveIndex.fetch('http://internal/api/live/update', {
       method: 'POST',
       body: JSON.stringify(payload)
-    }).catch(() => {});
+    }).catch(() => {}));
   }
 }

@@ -13,19 +13,17 @@ export class RoomEngine {
   private static connectionTimeoutTimer: any = null;
   private static reconnectAttempts = 0;
   private static currentRoomId: string | null = null;
-  private static messageQueue: any[] = [];
-  private static URL_BASE = import.meta.env.PROD 
-    ? window.location.origin.replace(/^http/, 'ws')
-    : 'ws://localhost:8787';
+  private static lastReceived = 0;
+  private static URL_BASE = window.location.origin.replace(/^http/, 'ws');
 
-  static async connect(roomId: string, requestedTeamCode?: string | null) {
+  static async connect(roomId: string, requestedTeamCode?: string | null, force = false) {
     const { player, settings } = usePlayerStore.getState();
     if (!player) return;
 
     const normalizedRoomId = roomId.trim().toUpperCase();
 
     // Prevent duplicate connections to the exact same room if socket is already open or connecting
-    if (this.currentRoomId === normalizedRoomId && this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (!force && this.currentRoomId === normalizedRoomId && this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
@@ -74,8 +72,7 @@ export class RoomEngine {
     }, CONNECTION_TIMEOUT);
 
     this.ws.onopen = () => {
-      if (this.connectionTimeoutTimer) clearTimeout(this.connectionTimeoutTimer);
-      this.reconnectAttempts = 0;
+      this.lastReceived = Date.now();
       
       useRoomStore.getState().updateState({ connectionState: 'AUTHENTICATING', isConnected: true, error: null });
       
@@ -95,21 +92,21 @@ export class RoomEngine {
 
     this.ws.onmessage = (event) => {
       try {
+        this.lastReceived = Date.now();
         const msg = JSON.parse(event.data);
         
         if (msg.type === 'ROOM_JOINED') {
-          useRoomStore.getState().updateState({ connectionState: 'CONNECTED', error: null });
-          // Flush queued messages after successful join
-          for (const queuedMsg of this.messageQueue) {
-            this.send(queuedMsg);
-          }
-          this.messageQueue = [];
+          if (this.connectionTimeoutTimer) clearTimeout(this.connectionTimeoutTimer);
+          this.reconnectAttempts = 0;
+          useRoomStore.getState().updateState({ connectionState: 'LOADING_ROOM', version: 0, reconnectAttempts: 0, error: null });
         } else if (msg.type === 'ROOM_STATE') {
           const currentVersion = useRoomStore.getState().version;
           if (msg.state.version && msg.state.version < currentVersion) {
             return; // Ignore stale state
           }
           useRoomStore.getState().updateState({ ...msg.state, connectionState: 'CONNECTED', error: null });
+        } else if (msg.type === 'TEAM_ERROR') {
+          useRoomStore.getState().updateState({teamError: msg.message});
         } else if (msg.type === 'ERROR') {
           useRoomStore.getState().updateState({ connectionState: 'ERROR', error: msg.message || 'Room error' });
           if (msg.code === 'ROOM_NOT_FOUND' || msg.code === 'ROOM_FULL' || msg.code === 'ROOM_CLOSED') {
@@ -154,6 +151,10 @@ export class RoomEngine {
       
       // Explicitly rejected or disconnected by user
       if (error || connectionState === 'DISCONNECTED') return;
+      if (event.code === 4001) {
+        useRoomStore.getState().setError('This player joined from another tab. Keep one tab open per player.');
+        return;
+      }
       if (event.code === 4000) return; // Custom close code for explicit closure
       
       // Exponential backoff reconnect
@@ -200,7 +201,6 @@ export class RoomEngine {
       useRoomStore.getState().updateState({ connectionState: 'DISCONNECTED', isConnected: false });
       this.currentRoomId = null;
       this.reconnectAttempts = 0;
-      this.messageQueue = [];
     }
   }
 
@@ -208,6 +208,11 @@ export class RoomEngine {
     this.stopHeartbeat();
     this.heartbeatTimer = setInterval(() => {
       if (this.ws?.readyState === WebSocket.OPEN) {
+        if (Date.now() - this.lastReceived > 35000) {
+          const id = this.currentRoomId;
+          if (id) this.connect(id, null, true);
+          return;
+        }
         this.ws.send(JSON.stringify({ type: 'PING' }));
       }
     }, HEARTBEAT_INTERVAL);
@@ -223,11 +228,6 @@ export class RoomEngine {
   static send(msg: any) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN && useRoomStore.getState().connectionState === 'CONNECTED') {
       this.ws.send(JSON.stringify(msg));
-    } else {
-      // Queue message if not yet fully joined
-      if (msg.type !== 'PING') {
-        this.messageQueue.push(msg);
-      }
     }
   }
 
@@ -235,8 +235,13 @@ export class RoomEngine {
     this.send({ type: 'ROOM_SETTINGS_UPDATE', settings });
   }
 
-  static toggleReady() {
-    this.send({ type: 'TOGGLE_READY' });
+  static setReady(ready: boolean) {
+    this.send({ type: 'TOGGLE_READY', ready });
+  }
+
+  static leave() {
+    this.send({ type: 'LEAVE_ROOM' });
+    this.disconnect();
   }
 
   static startNow() {
@@ -260,6 +265,7 @@ export class RoomEngine {
   }
 
   static joinTeam(teamCode: string) {
+    useRoomStore.getState().updateState({teamError: null});
     this.send({ type: 'JOIN_TEAM', teamCode });
   }
 

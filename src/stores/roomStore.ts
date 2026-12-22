@@ -47,6 +47,7 @@ interface RoomState {
   connectionState: ConnectionState;
   reconnectAttempts: number;
   error: string | null;
+  teamError: string | null;
 
   updateState: (state: Partial<RoomState>) => void;
   setError: (error: string | null) => void;
@@ -115,6 +116,7 @@ export const useRoomStore = create<RoomState>((set) => ({
   connectionState: 'IDLE',
   reconnectAttempts: 0,
   error: null,
+  teamError: null,
 
   updateState: (newState) => set((state) => {
     const normalized = normalizeRoomSnapshot(newState);
@@ -136,6 +138,7 @@ export const useRoomStore = create<RoomState>((set) => ({
     connectionState: 'IDLE',
     reconnectAttempts: 0,
     error: null,
+    teamError: null,
   }),
 }));
 

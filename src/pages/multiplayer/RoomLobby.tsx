@@ -13,16 +13,19 @@ import { MultiplayerResultScreen } from '../../components/multiplayer/Multiplaye
 export default function RoomLobby() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
-  const { player } = usePlayerStore();
+  const playerId = usePlayerStore(state => state.player?.id);
   
   const room = useRoomStore();
   const [showSettings, setShowSettings] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const location = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [room.status]);
 
   useEffect(() => {
-    if (roomId && player) {
+    if (roomId && playerId) {
       const searchParams = new URLSearchParams(location.search);
       const requestedTeamCode = searchParams.get('team');
       RoomEngine.connect(roomId.toUpperCase(), requestedTeamCode);
@@ -30,35 +33,30 @@ export default function RoomLobby() {
     return () => {
       RoomEngine.disconnect();
     };
-  }, [roomId, player, location.search]);
+  }, [roomId, playerId, location.search]);
 
   // Room settings are now applied immediately during ROOM_JOIN via RoomEngine using sessionStorage.
   // We no longer need to rely on location.state.
   
-  const me = room.players.find(p => p.id === player?.id);
+  const me = room.players.find(p => p.id === playerId);
   const isHost = me?.isHost || false;
   
   const game = room.settings?.gameId ? GameRegistry.get(room.settings.gameId) : null;
   const GameComponent = game ? gameComponents[game.id] : null;
 
-  const handleCopyLink = async () => {
-    const canonicalUrl = `${window.location.origin}/room/${roomId?.toUpperCase()}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Join my HRSH Room',
-          text: `Play ${game?.title || 'a game'} with me on HRSH!`,
-          url: canonicalUrl,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard if user cancels or it fails
-      }
+  const invite = window.location.origin + '/room/' + roomId?.toUpperCase();
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this invitation', value);
     }
-    
-    navigator.clipboard.writeText(canonicalUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  };
+  const leave = () => {
+    RoomEngine.leave();
+    navigate('/multiplayer');
   };
 
   if (!roomId) {
@@ -67,7 +65,7 @@ export default function RoomLobby() {
         <div className="text-5xl mb-4">🚪</div>
         <h1 className="text-2xl font-bold mb-2">Invalid Room</h1>
         <p className="text-text-muted mb-8 max-w-md">No room code was provided in the URL.</p>
-        <button onClick={() => navigate('/multiplayer')} className="px-6 py-3 bg-hrsh-accent text-white hover:bg-hrsh-accent-hover rounded-xl font-semibold text-sm transition-colors">
+        <button onClick={leave} className="px-6 py-3 bg-hrsh-accent text-white hover:bg-hrsh-accent-hover rounded-xl font-semibold text-sm transition-colors">
           Browse Multiplayer
         </button>
       </div>
@@ -83,7 +81,7 @@ export default function RoomLobby() {
           {room.error || "We couldn't connect to the room. It may have expired or the code might be incorrect."}
         </p>
         <div className="flex gap-4">
-          <button onClick={() => navigate('/multiplayer')} className="px-6 py-3 bg-hrsh-accent text-white hover:bg-hrsh-accent-hover rounded-xl font-semibold text-sm transition-colors shadow-lg shadow-hrsh-accent/20">
+          <button onClick={leave} className="px-6 py-3 bg-hrsh-accent text-white hover:bg-hrsh-accent-hover rounded-xl font-semibold text-sm transition-colors shadow-lg shadow-hrsh-accent/20">
             Join Another Room
           </button>
           <button onClick={() => navigate('/room/create')} className="px-6 py-3 bg-surface-raised border border-border-default hover:border-border-accent rounded-xl font-semibold text-sm transition-colors">
@@ -147,7 +145,7 @@ export default function RoomLobby() {
             {room.status === 'RESULTS' && (
               <div className="px-3 py-1 bg-hrsh-accent text-white text-xs font-bold rounded-lg uppercase tracking-wider">Match Finished</div>
             )}
-            <button onClick={() => navigate('/multiplayer')} className="p-2 hover:bg-surface-hover rounded-lg transition-colors text-text-muted hover:text-status-danger" title="Leave Match">
+            <button onClick={leave} className="p-2 hover:bg-surface-hover rounded-lg transition-colors text-text-muted hover:text-status-danger" title="Leave Match">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
             </button>
           </div>
@@ -179,6 +177,8 @@ export default function RoomLobby() {
 
   // WAITING STATE
   const activePlayers = room.players.filter(p => !p.isSpectator);
+  const connected = activePlayers.filter(p => p.connectionState === 'CONNECTED');
+  const needed = Math.max(2, game.minPlayers) - connected.length;
   const spectators = room.players.filter(p => p.isSpectator);
 
   const renderPlayer = (p: any) => (
@@ -193,7 +193,7 @@ export default function RoomLobby() {
           <div className="font-medium flex items-center gap-2">
             {p.name}
             {p.isHost && <span title="Host">👑</span>}
-            {p.id === player?.id && <span className="text-xs text-text-muted">(You)</span>}
+            {p.id === playerId && <span className="text-xs text-text-muted">(You)</span>}
           </div>
           {p.connectionState === 'DISCONNECTED' && (
             <div className="text-[10px] text-status-warning font-bold uppercase mt-0.5">Disconnected</div>
@@ -208,7 +208,7 @@ export default function RoomLobby() {
           <span className="px-3 py-1 bg-surface-base text-text-muted text-xs font-bold uppercase rounded-lg">Waiting</span>
         )}
         
-        {isHost && p.id !== player?.id && (
+        {isHost && p.id !== playerId && (
           <div className="flex items-center gap-1">
             <button 
               onClick={() => {
@@ -268,7 +268,7 @@ export default function RoomLobby() {
             </button>
           )}
           <button
-            onClick={handleCopyLink}
+            onClick={() => copy(invite)}
             className="flex items-center gap-2 px-4 py-2.5 bg-surface-raised border border-border-default hover:border-border-accent rounded-xl text-sm font-medium transition-colors"
           >
             {copied ? '✅ Copied' : '🔗 Copy Invite'}
@@ -288,9 +288,7 @@ export default function RoomLobby() {
                   {roomId.toUpperCase()}
                 </span>
                 <button 
-                  onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}`);
-                  }}
+                  onClick={() => copy(invite)}
                   className="p-2 hover:bg-surface-raised rounded-lg transition-colors text-text-muted hover:text-text-primary"
                   title="Copy Invite Link"
                 >
@@ -299,10 +297,10 @@ export default function RoomLobby() {
               </div>
               {isHost && room.teamsEnabled && (
                 <div className="flex gap-2 mt-4 w-full sm:w-2/3">
-                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}?team=team-red`)} className="flex-1 py-1.5 bg-status-danger/10 text-status-danger border border-status-danger/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-status-danger/20 transition-colors">
+                  <button onClick={() => copy(`${invite}?team=team-red`)} className="flex-1 py-1.5 bg-status-danger/10 text-status-danger border border-status-danger/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-status-danger/20 transition-colors">
                     Copy Team Red Link
                   </button>
-                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}?team=team-blue`)} className="flex-1 py-1.5 bg-hrsh-accent/10 text-hrsh-accent border border-hrsh-accent/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-hrsh-accent/20 transition-colors">
+                  <button onClick={() => copy(`${invite}?team=team-blue`)} className="flex-1 py-1.5 bg-hrsh-accent/10 text-hrsh-accent border border-hrsh-accent/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-hrsh-accent/20 transition-colors">
                     Copy Team Blue Link
                   </button>
                 </div>
@@ -339,7 +337,7 @@ export default function RoomLobby() {
                           {team.joinCode}
                         </span>
                         <button 
-                          onClick={() => { navigator.clipboard.writeText(team.joinCode); }}
+                          onClick={() => { copy(team.joinCode); }}
                           className="text-xs px-2 py-1 bg-surface-base hover:bg-surface-hover rounded border border-border-default transition-colors"
                         >
                           Copy
@@ -393,9 +391,15 @@ export default function RoomLobby() {
         <div className="space-y-6">
           {/* Action Card */}
           <div className="bg-surface-raised border border-border-default rounded-2xl p-6 flex flex-col gap-4">
-            {!me?.isSpectator && (
+            <p role="status" className="text-center text-sm text-text-muted">
+              {me?.isSpectator ? 'Spectating this room' : needed > 0
+                ? `Invite ${needed} more player${needed === 1 ? '' : 's'} to start`
+                : `${connected.filter(p => p.isReady).length} of ${connected.length} ready · ${isHost ? 'You can start now' : 'Waiting for the host'}`}
+            </p>
+            {me && !me.isSpectator && (
               <button
-                onClick={() => RoomEngine.toggleReady()}
+                aria-pressed={!!me?.isReady}
+                onClick={() => RoomEngine.setReady(!me?.isReady)}
                 className={`w-full py-4 font-bold rounded-xl text-lg transition-all active:scale-[0.98] ${
                   me?.isReady 
                     ? 'bg-status-success hover:bg-status-success/90 text-white shadow-lg shadow-status-success/20' 
@@ -409,7 +413,7 @@ export default function RoomLobby() {
             {isHost && (
               <button
                 onClick={() => RoomEngine.startNow()}
-                disabled={activePlayers.filter(p=>p.connectionState==='CONNECTED').length < Math.max(2,game.minPlayers)}
+                disabled={needed > 0}
                 className="w-full py-3 bg-hrsh-accent hover:bg-hrsh-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all"
               >
                 Start match
@@ -417,7 +421,7 @@ export default function RoomLobby() {
             )}
 
               <button
-                onClick={() => navigate('/multiplayer')}
+                onClick={leave}
                 className="w-full py-3 bg-transparent hover:bg-surface-base text-text-muted hover:text-status-danger font-semibold rounded-xl text-sm transition-colors"
               >
                 Leave Room
@@ -441,13 +445,14 @@ export default function RoomLobby() {
                     type="text" 
                     name="teamCode" 
                     placeholder="Code" 
-                    maxLength={4}
+                    required pattern="[a-zA-Z0-9]{4}" aria-label="Four-character team code" maxLength={4}
                     className="w-full bg-surface-base border border-border-default rounded-xl px-3 py-2 text-sm text-center font-bold uppercase focus:outline-none focus:border-hrsh-accent placeholder:font-normal placeholder:normal-case"
                   />
                   <button type="submit" className="px-4 py-2 bg-surface-overlay hover:bg-surface-hover border border-border-default rounded-xl font-medium text-sm transition-colors">
                     Join
                   </button>
                 </form>
+                {room.teamError && <p role="alert" className="mt-2 text-sm text-status-danger">{room.teamError}</p>}
               </div>
             )}
 
@@ -463,7 +468,7 @@ export default function RoomLobby() {
                 <div className="flex flex-wrap gap-2">
                   {spectators.map(s => (
                     <div key={s.id} className="text-xs px-2.5 py-1.5 bg-surface-base border border-border-default rounded-lg flex items-center gap-2">
-                      👀 {s.name} {s.id === player?.id && '(You)'}
+                      👀 {s.name} {s.id === playerId && '(You)'}
                     </div>
                   ))}
                 </div>

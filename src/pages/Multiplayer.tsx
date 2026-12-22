@@ -1,7 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { GameRegistry } from '../engine/GameRegistry';
 
 export default function Multiplayer() {
+  const navigate = useNavigate();
   const multiplayerGames = GameRegistry.getMultiplayer();
 
   return (
@@ -40,7 +41,7 @@ export default function Multiplayer() {
               e.preventDefault();
               const input = new FormData(e.currentTarget).get('roomId') as string;
               if (input && input.trim().length === 5) {
-                window.location.href = `/room/${input.trim().toUpperCase()}`;
+                navigate(`/room/${input.trim().toUpperCase()}`);
               }
             }}
             className="flex gap-2"
@@ -50,7 +51,7 @@ export default function Multiplayer() {
               name="roomId" 
               placeholder="Code" 
               required pattern="[a-zA-Z0-9]{5}" aria-label="Five-character room code" maxLength={5}
-              className="w-full bg-surface-base border border-border-default rounded-xl px-3 py-2 text-sm text-center font-bold uppercase focus:outline-none focus:border-hrsh-accent placeholder:font-normal placeholder:normal-case"
+              className="min-w-0 w-full bg-surface-base border border-border-default rounded-xl px-3 py-2 text-sm text-center font-bold uppercase focus:outline-none focus:border-hrsh-accent placeholder:font-normal placeholder:normal-case"
             />
             <button type="submit" className="px-4 py-2 bg-surface-overlay hover:bg-surface-hover border border-border-default rounded-xl font-medium text-sm transition-colors">
               Join

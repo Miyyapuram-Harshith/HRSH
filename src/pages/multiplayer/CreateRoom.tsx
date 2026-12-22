@@ -9,9 +9,7 @@ export default function CreateRoom() {
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const URL_BASE = import.meta.env.PROD 
-    ? window.location.origin
-    : 'http://localhost:8787';
+  const URL_BASE = window.location.origin;
 
   const handleCreate = async (settings: any) => {
     setIsCreating(true);

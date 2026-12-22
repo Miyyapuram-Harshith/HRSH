@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useRoomStore } from '../../stores/roomStore';
 import { usePlayerStore } from '../../stores/playerStore';
 import { RoomEngine } from '../../multiplayer/RoomEngine';
@@ -6,6 +7,11 @@ import { useMemo } from 'react';
 import { HRSHCommentaryEngine } from '../../engine/HRSHCommentaryEngine';
 
 export function MultiplayerResultScreen({ game }: { game: any }) {
+  const navigate = useNavigate();
+  const leave = () => {
+    RoomEngine.leave();
+    navigate('/multiplayer');
+  };
   const room = useRoomStore();
   const { player } = usePlayerStore();
   
@@ -64,7 +70,7 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
   return (
     <>
       <Confetti active={didIWin} />
-      <div className="absolute inset-0 z-40 bg-surface-base/80 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-[fade-in_0.3s_ease-out]">
+      <div className="fixed inset-0 z-[90] bg-surface-base/80 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-[fade-in_0.3s_ease-out]">
         <div className="w-full max-w-md max-h-[88dvh] overflow-auto bg-surface-raised border border-border-default rounded-2xl p-6 shadow-2xl animate-[scale-in_0.4s_ease-out]">
           
           <div className="text-center mb-8">
@@ -127,14 +133,15 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
                 Play Again
               </button>
               <button 
-                onClick={() => window.location.assign('/multiplayer')}
+                onClick={leave}
                 className="flex-1 py-4 rounded-xl font-bold">
                 Leave room
               </button>
             </div>
           ) : (
             <div className="text-center p-4 bg-surface-base rounded-xl border border-border-default animate-pulse">
-              <p className="text-sm font-semibold text-text-muted">Waiting for host to choose next action...</p>
+              <p className="text-sm font-semibold text-text-muted">Waiting for the host to restart…</p>
+              <button onClick={leave} className="mt-2 px-5 py-3 font-bold">Leave room</button>
             </div>
           )}
         </div>
