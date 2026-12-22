@@ -71,6 +71,7 @@ export class RoomDurableObject {
   private countdownValue: number = 0;
   
   private gameTickTimer: any = null;
+  private progressChanged = false;
   private progressTickTimer: any = null; // For high-frequency throttled broadcasts
 
   constructor(state: DurableObjectState, env: Env) {
@@ -512,6 +513,7 @@ export class RoomDurableObject {
         const { progress, liveMetricValue } = msg.payload ?? {};
         if (!Number.isFinite(progress) || progress < 0 || progress > 1 ||
             !Number.isFinite(liveMetricValue) || liveMetricValue < 0) break;
+        this.progressChanged = true;
         player.progress = progress;
         player.liveMetricValue = liveMetricValue;
         if (msg.type === 'MATCH_FINISHED') {
@@ -630,7 +632,10 @@ export class RoomDurableObject {
       }, this.settings?.gameId === 'snake-arena' ? 150 : 1000);
     } else if (this.isRace()) {
       if (this.progressTickTimer) clearInterval(this.progressTickTimer);
-      this.progressTickTimer = setInterval(() => this.tickProgressBroadcast(), 500);
+      this.progressChanged = false;
+      this.progressTickTimer = setInterval(() => {
+        if (this.progressChanged) this.tickProgressBroadcast();
+      }, this.settings?.gameId === 'typing' ? 60 : 150);
       
       const race = this.gameState;
       setTimeout(() => {
@@ -660,6 +665,7 @@ export class RoomDurableObject {
     if (this.status !== 'PLAYING' && this.status !== 'FINISHING') return;
 
     const activePlayers = Array.from(this.players.values()).filter(p => !p.isSpectator);
+    this.progressChanged = false;
     // Sort players by progress or score to compute ranks
     const sorted = [...activePlayers].sort((a, b) => b.progress - a.progress || b.liveMetricValue - a.liveMetricValue);
     sorted.forEach((p, index) => {
