@@ -38,6 +38,10 @@ export class QuestEngineImpl {
     }
   ];
 
+  describe(id:string) {
+    return this.questPool.find(q=>q.id===id)?.description
+  }
+
   async processEvent(playerId: string, event: GameEvent): Promise<QuestProgress[]> {
     const updatedQuests: QuestProgress[] = [];
     const activeQuests = await this.getActiveQuests(playerId);
@@ -49,7 +53,7 @@ export class QuestEngineImpl {
       if (!def) continue;
 
       let match = false;
-      if (def.condition.eventType === event.type) {
+      if (def.condition.eventType === event.type || (event.type === 'GAME_WON' && def.condition.eventType === 'GAME_FINISHED')) {
         if (!def.condition.gameId || def.condition.gameId === event.gameId) {
           match = true;
         }
@@ -70,6 +74,7 @@ export class QuestEngineImpl {
   }
 
   async getActiveQuests(playerId: string): Promise<QuestProgress[]> {
+    return db.transaction('rw', db.questProgress, async () => {
     const startOfDay = new Date();
     startOfDay.setHours(0,0,0,0);
     const dayTimestamp = startOfDay.getTime();
@@ -94,9 +99,11 @@ export class QuestEngineImpl {
       }));
 
       await db.questProgress.bulkAdd(progresses);
+      return db.questProgress.where({playerId}).toArray();
     }
     
     return progresses;
+    });
   }
 }
 

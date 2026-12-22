@@ -13,7 +13,8 @@ import { getGameComponent } from '../utils/gameCache';
 export default function GamePage() {
   const { slug } = useParams<{ slug: string }>();
   const { player, favorites, toggleFavorite } = usePlayerStore();
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(()=>new URLSearchParams(window.location.search).get('play')==='1' &&
+    ['typing-race','puff-patrol','hrsh-karts'].includes(slug ?? ''));
   const [personalBest, setPersonalBest] = useState<PersonalBest | null>(null);
 
   const game = useMemo(() => slug ? GameRegistry.getBySlug(slug) : undefined, [slug]);
@@ -186,14 +187,15 @@ export default function GamePage() {
 
         {/* Game Customization */}
         {game.customizationSchema && (
-          <div className="mt-6 pt-6 border-t border-border-default">
+          <details className="mt-6 pt-4 border-t border-border-default">
+            <summary className="cursor-pointer font-bold text-sm">Customize your game</summary>
             <PlayerCustomizationPanel gameId={game.id} standalone={false} onCustomizationChange={(c) => {
               // Optionally we can update playerStore here or let GameComponent pull it
               usePlayerStore.getState().updateSettings({
                  customizations: { ...(usePlayerStore.getState().settings?.customizations || {}), [game.id]: c }
               });
             }} />
-          </div>
+          </details>
         )}
 
         {/* Play button */}

@@ -14,15 +14,15 @@ export function GameCard({ game, size = 'md' }: GameCardProps) {
   };
 
   const iconSizes = {
-    sm: 'text-2xl',
-    md: 'text-3xl',
+    sm: 'text-4xl',
+    md: 'text-5xl',
     lg: 'text-4xl',
   };
 
   return (
     <Link
       to={`/games/${game.slug}`}
-      className={`group block bg-surface-raised rounded-xl overflow-hidden transition-all duration-200 hover-lift relative ${
+      className={`game-tile group block bg-surface-raised rounded-xl overflow-hidden transition-all duration-200 hover-lift relative ${
         game.tags.includes('featured')
           ? 'border border-purple-500/50 shadow-md shadow-purple-500/10'
           : 'border border-border-default'
@@ -39,7 +39,7 @@ export function GameCard({ game, size = 'md' }: GameCardProps) {
       <div className={sizeClasses[size]}>
         {/* Icon + Color accent */}
         <div
-          className="w-full aspect-[4/3] rounded-lg flex items-center justify-center mb-3 transition-all duration-300 group-hover:scale-[1.03] relative overflow-hidden"
+          className="w-full aspect-[5/3] rounded-lg flex items-center justify-center mb-3 transition-all duration-300 group-hover:scale-[1.03] relative overflow-hidden"
           style={{ backgroundColor: `${game.color}12` }}
         >
           {/* Hover glow */}

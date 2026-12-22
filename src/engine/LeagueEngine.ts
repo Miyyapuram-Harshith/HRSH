@@ -9,7 +9,7 @@ export class LeagueEngineImpl {
     'minesweeper': 2.0,
     'sudoku': 3.0,
     'snake': 1.0,
-    'typing-test': 1.5,
+    'typing': 1.5,
     '2048': 1.5,
     'reaction': 0.5,
     'tic-tac-toe': 0.5,
@@ -27,9 +27,6 @@ export class LeagueEngineImpl {
     let progress = await db.leagueProgress.where({ playerId }).first();
 
     if (!progress || progress.weekId !== currentWeekId) {
-      if (false) {
-        // We delete or could archive. But the schema is just playerId for primary in Dexie? No, it's just ID increment.
-      }
       progress = {
         playerId,
         weekId: currentWeekId,
