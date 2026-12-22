@@ -8,7 +8,7 @@ import { GameShell } from '../components/game/GameShell';
 import { PlayerCustomizationPanel } from '../components/multiplayer/PlayerCustomizationPanel';
 import type { PersonalBest } from '../types/player';
 
-import { getGameComponent } from '../utils/gameCache';
+import { gameComponents } from '../utils/gameCache';
 
 export default function GamePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -29,11 +29,15 @@ export default function GamePage() {
 
   useEffect(() => {
     if (player && game) {
-      ScoreEngine.getPersonalBest(player.id, game.id, game.modes[0]?.id || 'classic').then((pb) => {
-        setPersonalBest(pb || null);
-      });
+      let active=true;
+      const mode = game.modes.find(m=>m.id==='vs-ai')?.id ?? game.modes[0]?.id ?? 'classic';
+      ScoreEngine.getPersonalBest(player.id,game.id,mode).then(pb=>{
+        if(active) setPersonalBest(pb ?? null);
+      }).catch(()=>{ if(active) setPersonalBest(null) });
+      return ()=>{ active=false };
+
     }
-  }, [player, game]);
+  }, [player, game, playing]);
 
   if (!game) {
     return (
@@ -51,9 +55,9 @@ export default function GamePage() {
   };
 
   // Lazy-load game component safely
-  const GameComponent = game ? getGameComponent(game) : null;
+  const GameComponent = game ? gameComponents[game.id] : null;
 
-  if (playing) {
+  if (playing && GameComponent) {
     return (
       <GameShell game={game} onQuit={() => setPlaying(false)}>
         {(props) => (
@@ -128,12 +132,7 @@ export default function GamePage() {
         {game.customizationSchema && (
           <details className="mt-6 pt-4 border-t border-border-default">
             <summary className="cursor-pointer font-bold text-sm">Customize your game</summary>
-            <PlayerCustomizationPanel gameId={game.id} standalone={false} onCustomizationChange={(c) => {
-              // Optionally we can update playerStore here or let GameComponent pull it
-              usePlayerStore.getState().updateSettings({
-                 customizations: { ...(usePlayerStore.getState().settings?.customizations || {}), [game.id]: c }
-              });
-            }} />
+            <PlayerCustomizationPanel key={game.id} gameId={game.id} standalone={false} />
           </details>
         )}
 

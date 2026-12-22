@@ -39,7 +39,7 @@ export default function CreateRoom() {
       // Cache settings in sessionStorage as a fallback during connection handshake
       try {
         sessionStorage.setItem(`hrsh_initial_settings_${roomId}`, JSON.stringify(settings));
-      } catch (e) {
+      } catch {
         // Storage unavailable / private mode fallback
       }
       
@@ -78,7 +78,7 @@ export default function CreateRoom() {
         ) : (
           <RoomSettingsPanel 
             mode="create"
-            initialSettings={game?.multiplayer ? {gameId: game.id, mode: game.modes[0].id, maxPlayers: game.defaultMaxPlayers ?? Math.max(2, game.minPlayers)} : undefined} 
+            initialSettings={game?.multiplayer ? {gameId: game.id, mode: game.modes[0].id, maxPlayers: game.defaultMaxPlayers ?? (game.id==='typing'? 8 : Math.max(2, game.minPlayers))} : undefined}
             onSubmit={handleCreate} 
           />
         )}

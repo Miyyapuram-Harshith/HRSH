@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { GameRegistry } from '../../engine/GameRegistry';
 import type { GameSettingDefinition } from '../../types/game';
 
@@ -20,20 +20,11 @@ export function RoomSettingsPanel({ mode, initialSettings, onSubmit, onCancel, p
   const [roomName, setRoomName] = useState(initialSettings?.roomName || '');
   const [spectatorsAllowed, setSpectatorsAllowed] = useState(initialSettings?.spectatorsAllowed ?? true);
   const [autoStart, setAutoStart] = useState(initialSettings?.autoStartWhenFull ?? false);
-  const [gameSettings, setGameSettings] = useState<Record<string, any>>(initialSettings?.gameSettings || {});
-
   const selectedGame = GameRegistry.get(gameId);
-
-  // Initialize game settings if missing when game changes
-  useEffect(() => {
-    if (selectedGame && !initialSettings?.gameSettings) {
-      const defaultSettings: Record<string, any> = {};
-      selectedGame.settingsSchema?.forEach(schema => {
-        defaultSettings[schema.key] = schema.defaultValue;
-      });
-      setGameSettings(prev => Object.keys(prev).length === 0 ? defaultSettings : prev);
-    }
-  }, [selectedGame, initialSettings]);
+  const [gameSettings, setGameSettings] = useState<Record<string, any>>(() => ({
+    ...Object.fromEntries((selectedGame?.settingsSchema ?? []).map(s=>[s.key,s.defaultValue])),
+    ...initialSettings?.gameSettings,
+  }));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

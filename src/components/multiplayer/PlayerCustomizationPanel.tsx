@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { GameRegistry } from '../../engine/GameRegistry';
 import { usePlayerStore } from '../../stores/playerStore';
 import { RoomEngine } from '../../multiplayer/RoomEngine';
@@ -17,25 +17,8 @@ export function PlayerCustomizationPanel({ gameId, initialCustomization, onCusto
   const savedGameCustomization = (settings as any)?.customizations?.[gameId];
 
   const [customization, setCustomization] = useState<Record<string, any>>(() => {
-    return initialCustomization || savedGameCustomization || selectedGame?.defaultCustomization || {};
+    return {...selectedGame?.defaultCustomization, ...savedGameCustomization, ...initialCustomization};
   });
-
-  useEffect(() => {
-    let resolvedCustomization = {};
-    if (initialCustomization && Object.keys(initialCustomization).length > 0) {
-      resolvedCustomization = initialCustomization;
-    } else if (savedGameCustomization && Object.keys(savedGameCustomization).length > 0) {
-      resolvedCustomization = savedGameCustomization;
-    } else if (selectedGame?.defaultCustomization) {
-      resolvedCustomization = selectedGame.defaultCustomization;
-    }
-    
-    setCustomization(resolvedCustomization);
-    
-    if (standalone && Object.keys(resolvedCustomization).length > 0) {
-      RoomEngine.send({ type: 'PLAYER_CUSTOMIZATION_UPDATE', customization: resolvedCustomization });
-    }
-  }, [gameId, initialCustomization, selectedGame, standalone]);
 
   if (!selectedGame || !selectedGame.customizationSchema || selectedGame.customizationSchema.length === 0) {
     return null;

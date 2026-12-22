@@ -93,7 +93,7 @@ export class RoomDurableObject {
       let payload: any = {};
       try {
         payload = await request.json();
-      } catch (e) {
+      } catch {
         // ignore
       }
       
@@ -189,14 +189,14 @@ export class RoomDurableObject {
     }
   }
 
-  async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
+  async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean) {
     const attachment = ws.deserializeAttachment();
     if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
     }
   }
 
-  async webSocketError(ws: WebSocket, error: unknown) {
+  async webSocketError(ws: WebSocket, _error: unknown) {
     const attachment = ws.deserializeAttachment();
     if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
@@ -207,6 +207,7 @@ export class RoomDurableObject {
     const playerId = attachment?.playerId;
     const playerName = msg.playerName || attachment?.playerName;
     const initialSettings = msg.initialSettings;
+    const customization = msg.customizations?.[this.settings?.gameId ?? this.gameId] ?? msg.customization ?? {};
     
     if (this.status === 'CLOSED') {
       ws.send(JSON.stringify({ type: 'ERROR', code: 'ROOM_CLOSED', message: 'This room is closed.' }));
@@ -218,8 +219,8 @@ export class RoomDurableObject {
     if (existingPlayer) {
       existingPlayer.ws = ws;
       existingPlayer.name = playerName || existingPlayer.name;
-      if (msg.customization) {
-        existingPlayer.customization = { ...existingPlayer.customization, ...msg.customization };
+      if (customization) {
+        existingPlayer.customization = { ...existingPlayer.customization, ...customization };
       }
       existingPlayer.connectionState = 'CONNECTED';
       if (existingPlayer.disconnectTimer) {
@@ -327,7 +328,7 @@ export class RoomDurableObject {
       isReady: false,
       isHost,
       isSpectator,
-      customization: msg.customization || {},
+      customization,
       ws,
       connectionState: 'CONNECTED',
       progress: 0,
@@ -635,7 +636,7 @@ export class RoomDurableObject {
 
     for (const p of this.players.values()) {
       if (p.ws && p.ws.readyState === WebSocket.OPEN) {
-        try { p.ws.send(msg); } catch (e) {}
+        try { p.ws.send(msg); } catch {}
       }
     }
   }
@@ -766,7 +767,7 @@ export class RoomDurableObject {
           }
         };
 
-        try { p.ws.send(JSON.stringify(statePayload)); } catch (e) {}
+        try { p.ws.send(JSON.stringify(statePayload)); } catch {}
       }
     }
   }

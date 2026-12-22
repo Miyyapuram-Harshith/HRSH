@@ -9,7 +9,7 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
   const room = useRoomStore();
   const { player } = usePlayerStore();
   
-  const safePlayers = Array.isArray(room?.players) ? room.players : [];
+  const safePlayers = room.players;
   const me = safePlayers.find(p => p?.id === player?.id);
   const isHost = me?.isHost || false;
   
@@ -35,7 +35,7 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
         if (a?.rank && b?.rank) return a.rank - b.rank;
         return (b?.progress || 0) - (a?.progress || 0);
       });
-  }, [safePlayers, room?.gameState?.winner, game?.id, room?.gameState?.imposterId]);
+  }, [safePlayers, room.gameState, game]);
 
   const myRank = sortedPlayers.findIndex(p => p?.id === player?.id) + 1;
   let didIWin = myRank === 1 && !room?.gameState?.isDraw && sortedPlayers.length > 0;
@@ -56,10 +56,10 @@ export function MultiplayerResultScreen({ game }: { game: any }) {
             humorLevel: 'ROAST'
         });
         return Array.isArray(raw) ? raw[0] : (typeof raw === 'string' ? raw : '');
-      } catch (e) {
+      } catch {
         return '';
       }
-  }, [game?.id, didIWin, myRank, sortedPlayers.length, player?.id]);
+  }, [game, didIWin, myRank, sortedPlayers.length, player]);
 
   return (
     <>

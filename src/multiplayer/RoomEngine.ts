@@ -48,7 +48,7 @@ export class RoomEngine {
       try {
         initialSettings = JSON.parse(settingsStr);
         sessionStorage.removeItem(`hrsh_initial_settings_${normalizedRoomId}`);
-      } catch (e) {
+      } catch {
         // Ignore JSON parse error
       }
     }
@@ -86,7 +86,7 @@ export class RoomEngine {
         playerName: player.name || 'Anonymous',
         initialSettings,
         requestedTeamCode,
-        customization: savedCustomization
+        customizations: savedCustomization
       }));
 
       // Start heartbeat

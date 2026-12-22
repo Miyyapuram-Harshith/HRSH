@@ -43,7 +43,7 @@ export class LiveIndexDurableObject {
         }
         await this.state.storage.put('rooms', this.activeRooms);
         return new Response('OK', { status: 200 });
-      } catch (e) {
+      } catch {
         return new Response('Bad Request', { status: 400 });
       }
     }

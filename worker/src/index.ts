@@ -9,8 +9,17 @@ export { RoomDurableObject } from './RoomDurableObject';
 export { LiveIndexDurableObject } from './LiveIndexDurableObject';
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+
+    if (request.method === 'OPTIONS' && url.pathname.startsWith('/api/') &&
+        ['http://localhost:5173','http://127.0.0.1:5173'].includes(request.headers.get('Origin') ?? '')) {
+      return new Response(null,{status:204,headers:{
+        'Access-Control-Allow-Origin':request.headers.get('Origin')!,
+        'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers':'Content-Type',
+      }});
+    }
 
     // Live Activity Polling Endpoint
     if (url.pathname === '/api/live') {
@@ -37,7 +46,7 @@ export default {
             headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
           });
         }
-      } catch (e) {
+      } catch {
         return new Response('Error syncing player', { status: 500, headers: { 'Access-Control-Allow-Origin': '*' } });
       }
     }
@@ -80,47 +89,47 @@ export default {
       let settings = {};
       try {
         settings = await request.json();
-      } catch (e) {
+      } catch {
         // ignore
       }
       
       for (let attempt = 0; attempt < 5; attempt++) {
-      const newRoomId = generateRoomId();
-      // Explicitly initialize the Durable Object so it marks itself as created
-      const doId = env.ROOM.idFromName(newRoomId);
-      const roomDO = env.ROOM.get(doId);
-      
-      const initUrl = new URL(request.url);
-      initUrl.pathname = `/api/init/${newRoomId}`;
-      const initRes = await roomDO.fetch(new Request(initUrl.toString(), { 
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings)
-      }));
-      
-      if (initRes.status === 409) continue;
-      if (!initRes.ok) {
-        return new Response(JSON.stringify({ success: false, error: 'Failed to init room' }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
-      }
-      
-      const doState = await initRes.json() as any;
+        const newRoomId = generateRoomId();
+        // Explicitly initialize the Durable Object so it marks itself as created
+        const doId = env.ROOM.idFromName(newRoomId);
+        const roomDO = env.ROOM.get(doId);
 
-      return new Response(JSON.stringify({ 
-        success: true, 
-        roomId: newRoomId,
-        roomCode: newRoomId,
-        roomUrl: `/room/${newRoomId}`,
-        gameId: doState.gameId,
-        mode: doState.mode,
-        settings: doState.settings,
-        gameSettings: doState.gameSettings,
-        createdAt: doState.createdAt
-      }), {
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
+        const initUrl = new URL(request.url);
+        initUrl.pathname = `/api/init/${newRoomId}`;
+        const initRes = await roomDO.fetch(new Request(initUrl.toString(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(settings)
+        }));
+
+        if (initRes.status === 409) continue;
+        if (!initRes.ok) {
+          return new Response(JSON.stringify({ success: false, error: 'Failed to init room' }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+        }
+
+        const doState = await initRes.json() as any;
+
+        return new Response(JSON.stringify({
+          success: true,
+          roomId: newRoomId,
+          roomCode: newRoomId,
+          roomUrl: `/room/${newRoomId}`,
+          gameId: doState.gameId,
+          mode: doState.mode,
+          settings: doState.settings,
+          gameSettings: doState.gameSettings,
+          createdAt: doState.createdAt
+        }), {
+          headers: {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
       }
       return Response.json({ success: false, error: 'Try again' }, { status: 503 });
     }
@@ -142,7 +151,7 @@ export default {
           response.headers.set('X-Robots-Tag','noindex, nofollow');
         }
         return response;
-      } catch (err) {
+      } catch {
         return new Response('Internal Error fetching assets', { status: 500 });
       }
     }

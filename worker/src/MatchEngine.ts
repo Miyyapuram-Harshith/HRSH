@@ -533,7 +533,7 @@ export class MatchEngine {
             }
             updated = true;
           }
-        } catch (e) {
+        } catch {
           // Invalid move
         }
       }

@@ -1,10 +1,10 @@
-import { useEffect, useState, useMemo, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useRoomStore } from '../../stores/roomStore';
 import { usePlayerStore } from '../../stores/playerStore';
 import { RoomEngine } from '../../multiplayer/RoomEngine';
 import { GameRegistry } from '../../engine/GameRegistry';
-import { getGameComponent } from '../../utils/gameCache';
+import { gameComponents } from '../../utils/gameCache';
 import { RoomSettingsPanel } from '../../components/multiplayer/RoomSettingsPanel';
 import { PlayerCustomizationPanel } from '../../components/multiplayer/PlayerCustomizationPanel';
 import { PlayerCard } from '../../components/ui/PlayerCard';
@@ -38,11 +38,8 @@ export default function RoomLobby() {
   const me = room.players.find(p => p.id === player?.id);
   const isHost = me?.isHost || false;
   
-  const game = useMemo(() => {
-    return room.settings?.gameId ? GameRegistry.get(room.settings.gameId) : null;
-  }, [room.settings?.gameId]);
-
-  const GameComponent = game ? getGameComponent(game) : null;
+  const game = room.settings?.gameId ? GameRegistry.get(room.settings.gameId) : null;
+  const GameComponent = game ? gameComponents[game.id] : null;
 
   const handleCopyLink = async () => {
     const canonicalUrl = `${window.location.origin}/room/${roomId?.toUpperCase()}`;
@@ -54,7 +51,7 @@ export default function RoomLobby() {
           url: canonicalUrl,
         });
         return;
-      } catch (err) {
+      } catch {
         // Fallback to clipboard if user cancels or it fails
       }
     }
@@ -386,7 +383,7 @@ export default function RoomLobby() {
           {/* Player Customization */}
           {!showSettings && game && (
             <PlayerCustomizationPanel 
-              gameId={game.id} 
+              key={game.id} gameId={game.id}
               initialCustomization={me?.customization} 
             />
           )}
@@ -412,7 +409,7 @@ export default function RoomLobby() {
             {isHost && (
               <button
                 onClick={() => RoomEngine.startNow()}
-                disabled={activePlayers.length < Math.max(2,game.minPlayers)}
+                disabled={activePlayers.filter(p=>p.connectionState==='CONNECTED').length < Math.max(2,game.minPlayers)}
                 className="w-full py-3 bg-hrsh-accent hover:bg-hrsh-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all"
               >
                 Start match
