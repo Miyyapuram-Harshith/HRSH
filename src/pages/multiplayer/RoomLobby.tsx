@@ -156,18 +156,18 @@ export default function RoomLobby() {
           </div>
 
           <div className="pt-14 h-full">
-            {GameComponent && (
+            {GameComponent && room.gameState && room.status !== 'RESULTS' && (
               <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="w-8 h-8 border-2 border-hrsh-accent border-t-transparent rounded-full animate-spin" /></div>}>
                 <GameComponent
                   mode={room.settings?.mode}
-                  isPaused={false}
+                  isPaused={!!me?.isSpectator}
                   onGameStart={() => {}}
                   onGameEnd={() => {}}
                   onScoreUpdate={() => {}}
                   onPause={() => {}}
                   onResume={() => {}}
                   multiplayerState={room.gameState}
-                  multiplayerRole={me?.isSpectator ? 'spectator' : (room.gameState?.players.indexOf(me?.id) === 0 ? 'player1' : 'player2')}
+                  multiplayerRole={me?.isSpectator ? 'spectator' : (room.gameState?.players?.indexOf(me?.id) === 0 ? 'player1' : 'player2')}
                   onMultiplayerAction={(action: any) => RoomEngine.sendGameAction(action)}
                   onMatchProgress={(progress: number, liveValue: number) => RoomEngine.sendMatchProgress(progress, liveValue)}
                   onMatchFinished={(progress: number, liveValue: number) => RoomEngine.sendMatchFinished(progress, liveValue)}
@@ -283,16 +283,16 @@ export default function RoomLobby() {
         {/* Main Area */}
         <div className="lg:col-span-2 space-y-6">
           
-          {room.roomCode && (
+          {roomId.toUpperCase() && (
             <div className="flex flex-col items-center bg-surface-base border border-border-default rounded-xl p-4 mb-6 shadow-md animate-[scale-in_0.3s_ease-out]">
               <span className="text-text-muted text-sm font-bold uppercase tracking-widest mb-1">Room Code</span>
               <div className="flex items-center gap-3">
                 <span className="text-4xl font-black text-hrsh-accent tracking-widest font-mono">
-                  {room.roomCode}
+                  {roomId.toUpperCase()}
                 </span>
                 <button 
                   onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/room/${room.roomCode}`);
+                      navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}`);
                   }}
                   className="p-2 hover:bg-surface-raised rounded-lg transition-colors text-text-muted hover:text-text-primary"
                   title="Copy Invite Link"
@@ -302,10 +302,10 @@ export default function RoomLobby() {
               </div>
               {isHost && (
                 <div className="flex gap-2 mt-4 w-full sm:w-2/3">
-                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${room.roomCode}?team=team-red`)} className="flex-1 py-1.5 bg-status-danger/10 text-status-danger border border-status-danger/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-status-danger/20 transition-colors">
+                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}?team=team-red`)} className="flex-1 py-1.5 bg-status-danger/10 text-status-danger border border-status-danger/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-status-danger/20 transition-colors">
                     Copy Team Red Link
                   </button>
-                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${room.roomCode}?team=team-blue`)} className="flex-1 py-1.5 bg-hrsh-accent/10 text-hrsh-accent border border-hrsh-accent/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-hrsh-accent/20 transition-colors">
+                  <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/room/${roomId.toUpperCase()}?team=team-blue`)} className="flex-1 py-1.5 bg-hrsh-accent/10 text-hrsh-accent border border-hrsh-accent/20 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-hrsh-accent/20 transition-colors">
                     Copy Team Blue Link
                   </button>
                 </div>

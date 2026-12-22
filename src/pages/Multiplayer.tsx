@@ -14,12 +14,10 @@ export default function Multiplayer() {
       {/* Entry points */}
       <div className="grid sm:grid-cols-3 gap-4">
         <div className="bg-surface-raised border border-border-default rounded-2xl p-6 text-center">
-          <div className="text-3xl mb-3">⚡</div>
-          <h2 className="text-base font-semibold mb-1">Quick Match</h2>
-          <p className="text-text-muted text-xs mb-4">Jump into a game instantly.</p>
-          <button className="px-6 py-2.5 bg-hrsh-accent hover:bg-hrsh-accent-hover text-white rounded-xl font-medium text-sm transition-colors opacity-50 cursor-not-allowed">
-            Coming Soon
-          </button>
+          <div className="text-3xl mb-3">🚀</div>
+          <h2 className="font-bold mb-2">Typing race</h2>
+          <p className="text-sm mb-4">One passage. Race your friends.</p>
+          <Link className="inline-block rounded-xl bg-hrsh-accent px-5 py-3 font-bold" to="/room/create?game=typing">Host a race</Link>
         </div>
 
         <div className="bg-surface-raised border border-border-default rounded-2xl p-6 text-center">
@@ -41,7 +39,7 @@ export default function Multiplayer() {
             onSubmit={(e) => {
               e.preventDefault();
               const input = new FormData(e.currentTarget).get('roomId') as string;
-              if (input && input.trim().length >= 4) {
+              if (input && input.trim().length === 5) {
                 window.location.href = `/room/${input.trim().toUpperCase()}`;
               }
             }}
@@ -51,7 +49,7 @@ export default function Multiplayer() {
               type="text" 
               name="roomId" 
               placeholder="Code" 
-              maxLength={5}
+              required pattern="[a-zA-Z0-9]{5}" aria-label="Five-character room code" maxLength={5}
               className="w-full bg-surface-base border border-border-default rounded-xl px-3 py-2 text-sm text-center font-bold uppercase focus:outline-none focus:border-hrsh-accent placeholder:font-normal placeholder:normal-case"
             />
             <button type="submit" className="px-4 py-2 bg-surface-overlay hover:bg-surface-hover border border-border-default rounded-xl font-medium text-sm transition-colors">
@@ -68,7 +66,7 @@ export default function Multiplayer() {
           {multiplayerGames.map((game) => (
             <Link
               key={game.id}
-              to={`/games/${game.slug}`}
+              to={`/room/create?game=${game.id}`}
               className="flex items-center justify-between bg-surface-raised border border-border-default rounded-xl px-4 py-3 hover:border-border-accent transition-colors"
             >
               <div className="flex items-center gap-3">

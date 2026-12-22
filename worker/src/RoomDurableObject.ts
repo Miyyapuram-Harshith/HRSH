@@ -50,7 +50,7 @@ export class RoomDurableObject {
   private gameId: string = 'tic-tac-toe';
   private mode: string = 'classic';
   private gameSettings: any = {};
-  private roomCode: string = '';
+
   private createdAt: number = 0;
   
   // Team systems
@@ -77,7 +77,7 @@ export class RoomDurableObject {
       this.gameId = (await this.state.storage.get('gameId')) || 'tic-tac-toe';
       this.mode = (await this.state.storage.get('mode')) || 'classic';
       this.gameSettings = (await this.state.storage.get('gameSettings')) || {};
-      this.roomCode = (await this.state.storage.get('roomCode')) || '';
+
       this.createdAt = (await this.state.storage.get('createdAt')) || Date.now();
     });
   }
@@ -88,6 +88,7 @@ export class RoomDurableObject {
     this.roomId = segments[3];
 
     if (url.pathname.startsWith('/api/init/') && request.method === 'POST') {
+      if (this.isCreated) return new Response('Room exists', { status: 409 });
       this.isCreated = true;
       let payload: any = {};
       try {
@@ -127,7 +128,7 @@ export class RoomDurableObject {
       this.mode = mode;
       this.settings = baseSettings;
       this.gameSettings = baseSettings.gameSettings;
-      this.roomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+
       this.createdAt = Date.now();
       
       await Promise.all([
@@ -136,12 +137,12 @@ export class RoomDurableObject {
         this.state.storage.put('mode', this.mode),
         this.state.storage.put('settings', this.settings),
         this.state.storage.put('gameSettings', this.gameSettings),
-        this.state.storage.put('roomCode', this.roomCode),
+
         this.state.storage.put('createdAt', this.createdAt)
       ]);
 
       return new Response(JSON.stringify({
-        roomCode: this.roomCode,
+        roomCode: this.roomId,
         gameId: this.gameId,
         mode: this.mode,
         settings: this.settings,
@@ -174,14 +175,14 @@ export class RoomDurableObject {
     try {
       const msg = JSON.parse(message as string);
       const attachment = ws.deserializeAttachment();
-      const playerId = msg.playerId || attachment?.playerId || 'unknown';
+      const playerId = attachment?.playerId || 'unknown';
       
       if (msg.type === 'ROOM_JOIN') {
         await this.handleRoomJoin(ws, msg, attachment);
       } else if (msg.type === 'PING') {
         ws.send(JSON.stringify({ type: 'PONG' }));
       } else {
-        await this.handleMessage(playerId, msg);
+        if (this.players.get(playerId)?.ws === ws) await this.handleMessage(playerId, msg);
       }
     } catch (err) {
       console.error('Invalid message format', err);
@@ -190,20 +191,20 @@ export class RoomDurableObject {
 
   async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
     const attachment = ws.deserializeAttachment();
-    if (attachment?.playerId) {
+    if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
     }
   }
 
   async webSocketError(ws: WebSocket, error: unknown) {
     const attachment = ws.deserializeAttachment();
-    if (attachment?.playerId) {
+    if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
     }
   }
 
   private async handleRoomJoin(ws: WebSocket, msg: any, attachment: any) {
-    const playerId = msg.playerId || attachment?.playerId;
+    const playerId = attachment?.playerId;
     const playerName = msg.playerName || attachment?.playerName;
     const initialSettings = msg.initialSettings;
     
@@ -289,7 +290,7 @@ export class RoomDurableObject {
     let assignedTeamId: string | undefined;
     
     if (this.teamsEnabled && msg.requestedTeamCode) {
-      const requestedTeam = this.teams.find(t => t.joinCode === msg.requestedTeamCode);
+      const requestedTeam = this.teams.find(t => t.joinCode === msg.requestedTeamCode || t.id === msg.requestedTeamCode);
       if (requestedTeam) {
         // Count players in team
         const teamPlayers = Array.from(this.players.values()).filter(p => p.teamId === requestedTeam.id);
@@ -454,6 +455,7 @@ export class RoomDurableObject {
         break;
 
       case 'GAME_ACTION':
+        if (player.isSpectator) break;
         if (this.status === 'PLAYING' || this.status === 'FINISHING') {
           this.processGameAction(playerId, msg.action);
         }
@@ -804,7 +806,7 @@ export class RoomDurableObject {
           type: 'ROOM_STATE',
           state: {
             roomId: this.roomId,
-            roomCode: this.roomCode,
+            roomCode: this.roomId,
             version: this.version,
             status: this.status,
             settings: this.settings,

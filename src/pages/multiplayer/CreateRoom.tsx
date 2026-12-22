@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RoomSettingsPanel } from '../../components/multiplayer/RoomSettingsPanel';
-import { usePlayerStore } from '../../stores/playerStore';
+import { GameRegistry } from '../../engine/GameRegistry';
 
 export default function CreateRoom() {
   const navigate = useNavigate();
-  const { player } = usePlayerStore();
+  const game = GameRegistry.get(new URLSearchParams(window.location.search).get('game') || '');
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,7 +77,8 @@ export default function CreateRoom() {
           </div>
         ) : (
           <RoomSettingsPanel 
-            mode="create" 
+            mode="create"
+            initialSettings={game?.multiplayer ? {gameId: game.id, mode: game.modes[0].id, maxPlayers: game.defaultMaxPlayers ?? Math.max(2, game.minPlayers)} : undefined} 
             initialSettings={{ roomName: `${player?.name || 'Player'}'s Room` }}
             onSubmit={handleCreate} 
           />

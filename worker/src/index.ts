@@ -59,17 +59,19 @@ export default {
       if (segments.length < 4) {
         return new Response('Bad Request', { status: 400 });
       }
-      const roomId = segments[3];
+      const roomId = segments[3].toUpperCase();
+      if (!/^[A-Z0-9]{5}$/.test(roomId)) return new Response('Invalid code', { status: 400 });
+      url.pathname = '/api/room/' + roomId;
       
       // Upgrade request is handled by the Durable Object
       const doId = env.ROOM.idFromName(roomId);
       const roomDO = env.ROOM.get(doId);
-      return roomDO.fetch(request);
+      return roomDO.fetch(new Request(url, request));
     }
 
     // Creating a room (generates a unique ID)
     if (url.pathname === '/api/create-room' && request.method === 'POST') {
-      const newRoomId = generateRoomId();
+
       let settings = {};
       try {
         settings = await request.json();
@@ -77,6 +79,8 @@ export default {
         // ignore
       }
       
+      for (let attempt = 0; attempt < 5; attempt++) {
+      const newRoomId = generateRoomId();
       // Explicitly initialize the Durable Object so it marks itself as created
       const doId = env.ROOM.idFromName(newRoomId);
       const roomDO = env.ROOM.get(doId);
@@ -89,6 +93,7 @@ export default {
         body: JSON.stringify(settings)
       }));
       
+      if (initRes.status === 409) continue;
       if (!initRes.ok) {
         return new Response(JSON.stringify({ success: false, error: 'Failed to init room' }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       }
@@ -98,7 +103,7 @@ export default {
       return new Response(JSON.stringify({ 
         success: true, 
         roomId: newRoomId,
-        roomCode: doState.roomCode,
+        roomCode: newRoomId,
         roomUrl: `/room/${newRoomId}`,
         gameId: doState.gameId,
         mode: doState.mode,
@@ -111,6 +116,8 @@ export default {
           'Access-Control-Allow-Origin': '*',
         },
       });
+      }
+      return Response.json({ success: false, error: 'Try again' }, { status: 503 });
     }
 
     // Serve static assets for all other routes
