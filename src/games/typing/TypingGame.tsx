@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react'
 import {ScoreEngine} from '../../engine/ScoreEngine'
 import {Link} from 'react-router-dom'
 import type {GameComponentProps} from '../../types/game'
@@ -26,6 +26,9 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
   const [setup,setSetup]=useState<Setup>(()=>{
     try {
       if(review.length && sessionStorage.getItem('typing.drill')==='yes') return {...initial,pack:'Review',mode:'words',amount:10}
+      const saved=JSON.parse(sessionStorage.getItem('typing.setup')||'null')
+      if(saved && Object.hasOwn(packs,saved.pack) &&
+        (saved.mode==='words'?[10,25,50,100]:[15,30,60,120]).includes(saved.amount)) return saved
     } catch { /* Storage is optional */ }
     return initial
   })
@@ -64,10 +67,13 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
   useEffect(()=>{try{sessionStorage.removeItem('typing.drill')}catch{ /* optional */ }},[])
   function change(patch:Partial<Setup>) {
     const next={...setup,...patch}
+    if(next.pack!=='Review'){
+      try {sessionStorage.setItem('typing.setup',JSON.stringify(next))} catch { /* optional */ }
+    }
     setSetup(next)
     setSolo(makeText(next,review))
   }
-  function finish(final:typeof run,ms:number) {
+  const finish=useCallback((final:typeof run,ms:number)=>{
     if(clock.current.finished || spectator) return
     clock.current.finished=true
     setDone(true)
@@ -78,7 +84,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     onGameEnd({gameId:'typing',mode,score:score.wpm,
       won:score.accuracy>=95 && final.cursor>0,duration:ms,moves:final.hits+final.misses,personalBest:false,
       data:{...score,errors:final.errors,pace,best:final.best,misses:final.misses,review:final.review,samples:[...samples,score.wpm]},timestamp:Date.now()})
-  }
+  },[spectator,race,onMatchFinished,text.length,onGameEnd,mode,pace,samples])
   const tick=useEffectEvent(()=>{
     const now=Date.now()
     const c=clock.current
@@ -103,7 +109,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     const timer=setInterval(tick,100)
     return ()=>clearInterval(timer)
   },[started,isPaused,done,spectator])
-  function press(key:string) {
+  const press=useCallback((key:string)=>{
     if(count||done||isPaused||spectator||(!started&&key==='Backspace'))return
     if(!started){
       clock.current.base=Date.now()
@@ -115,7 +121,7 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
     const next=strike(run,text,key)
     setRun(next)
     if(next.cursor===text.length) finish(next,ms)
-  }
+  },[count,done,isPaused,spectator,started,onGameStart,startAt,deadline,finish,run,text])
   return <section className={'typing-lab '+(quiet?'quiet':'')} style={{'--spark':accent} as React.CSSProperties}>
     <header className="flex items-center justify-between gap-2 flex-wrap">
       <h2 className="font-black text-xl tracking-tight"><span>✦</span> {race?'Live race':'Type Orbit'}</h2>
@@ -136,7 +142,10 @@ export default function TypingGame({multiplayerState:race, multiplayerRole,isPau
         <button aria-pressed={setup.punctuation} onClick={()=>change({punctuation:!setup.punctuation})}>! ?</button>
         <button aria-pressed={setup.numbers} onClick={()=>change({numbers:!setup.numbers})}>123</button>
       </>}
-      <select aria-label="Pace target" value={goal} onChange={e=>setGoal(Number(e.target.value))}>
+      <select aria-label="Pace target" value={goal} onChange={e=>{
+        setGoal(Number(e.target.value))
+        if(matchMedia('(pointer:fine)').matches) document.querySelector<HTMLInputElement>('.type-window input')?.focus({preventScroll:true})
+      }}>
         {[15,30,45,60,90,120].map(speed=><option key={speed} value={speed}>Pace · {speed} WPM</option>)}
         {!!best && <option value={0}>My best · {best} WPM</option>}
       </select>

@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { usePlayerStore } from '../../stores/playerStore'
 
 type Props = {ghost:number,errors:Record<string,number>,text:string,cursor:number,wrong:boolean,locked:boolean,quiet:boolean,press:(key:string)=>void}
 
-export function TypingArea({ghost,errors,text,cursor,wrong,locked,quiet,press}:Props) {
+export const TypingArea = memo(function TypingArea({ghost,errors,text,cursor,wrong,locked,quiet,press}:Props) {
   const input=useRef<HTMLInputElement>(null)
   const active=useRef<HTMLSpanElement>(null)
   const viewport=useRef<HTMLDivElement>(null)
@@ -56,7 +56,7 @@ export function TypingArea({ghost,errors,text,cursor,wrong,locked,quiet,press}:P
         <div key={row}>{row.split('').map(key=><kbd key={key} className={next?.toLowerCase()===key?'lit':errors[key]?'tricky':''}>{key===' '?'space':key}</kbd>)}</div>)}
     </div>}
   </>
-}
+})
 
 export function PaceGraph({samples}:{samples:number[]}) {
   const max=Math.max(40,...samples)
