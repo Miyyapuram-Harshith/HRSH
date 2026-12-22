@@ -19,18 +19,18 @@ export class ShareEngine {
     
     text += `\nCan you beat it? Play now: ${window.location.origin}/games/${game?.slug || ''}`;
 
-    await this.executeShare(text, `HRSH - ${gameName} Result`);
+    return this.executeShare(text, `HRSH - ${gameName} Result`);
   }
 
-  static async shareChallenge(gameId: string, _challengeId: string) {
+  static async shareChallenge(gameId: string, score: number) {
     const game = GameRegistry.get(gameId);
-    const text = `I've challenged you to a game of ${game?.title || 'HRSH'}! 🎮\n\nAccept the challenge: ${window.location.origin}/games/${game?.slug || ''}`;
-    await this.executeShare(text, 'HRSH Challenge');
+    const text = `Can you beat my ${score.toLocaleString()} in ${game?.title || 'HRSH'}? 🎮\n\nAccept the challenge: ${window.location.origin}/games/${game?.slug || ''}`;
+    return this.executeShare(text, 'HRSH Challenge');
   }
 
   static async shareRoom(roomId: string, roomName: string) {
     const text = `Join my room "${roomName}" on HRSH! 🎮\n\nPlay online: ${window.location.origin}/room/${roomId}`;
-    await this.executeShare(text, 'Join my HRSH Room');
+    return this.executeShare(text, 'Join my HRSH Room');
   }
 
   private static async executeShare(text: string, title: string) {
@@ -40,22 +40,20 @@ export class ShareEngine {
           title,
           text,
         });
-        return true;
+        return 'Shared' as const;
       } catch (err: any) {
         // AbortError is thrown if user cancels the share sheet
-        if (err.name !== 'AbortError') {
-          console.error('Error sharing:', err);
-        }
+        if (err.name === 'AbortError') return '' as const;
       }
     }
     
     // Fallback to clipboard
     try {
       await navigator.clipboard.writeText(text);
-      return true;
-    } catch (err) {
-      console.error('Clipboard write failed:', err);
-      return false;
+      return 'Copied to clipboard' as const;
+    } catch {
+      window.prompt('Copy your message', text);
+      return '' as const;
     }
   }
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ShareEngine } from '../../engine/ShareEngine';
 import { PaceGraph } from '../../games/typing/TypingArea';
 import { Link } from 'react-router-dom';
 import { usePlayerStore } from '../../stores/playerStore';
@@ -118,7 +119,8 @@ const ResultCommentary = ({ commentary }: { commentary: string[] }) => {
   );
 };
 
-const ResultActions = ({ onPlayAgain, game, result }: any) => {
+const ResultActions = ({ onPlayAgain, game, result }: Pick<ResultScreenProps,'onPlayAgain'|'game'|'result'>) => {
+  const [message, setMessage] = useState('');
   const score = Number.isFinite(result.score) ? result.score : 0;
   return (
     <div className="space-y-4">
@@ -132,28 +134,22 @@ const ResultActions = ({ onPlayAgain, game, result }: any) => {
       
       <div className="grid grid-cols-2 gap-3">
         <button
-          onClick={() => {
-            import('../../engine/ShareEngine').then(({ ShareEngine }) => {
-              ShareEngine.shareResult(game.id, score, result.data || {});
-            }).catch(console.error);
-          }}
+          onClick={async () => setMessage(await ShareEngine.shareResult(game.id,score,result.data))}
           className="px-4 py-3 btn-3d btn-3d-secondary text-xs"
         >
           📤 Share
         </button>
-        <button
-          onClick={() => {
-            const challengeId = Math.random().toString(36).substring(2, 8).toUpperCase();
-            import('../../engine/ShareEngine').then(({ ShareEngine }) => {
-              ShareEngine.shareChallenge(game.id, challengeId);
-            }).catch(console.error);
-          }}
-          className="px-4 py-3 btn-3d btn-3d-secondary text-xs"
-        >
-          🤝 Challenge
-        </button>
+        {game.multiplayer ?
+          <Link to={`/room/create?game=${game.id}`} className="px-4 py-3 btn-3d btn-3d-secondary text-xs">
+            Play friends
+          </Link> :
+          <button onClick={async () => setMessage(await ShareEngine.shareChallenge(game.id,score))}
+            className="px-4 py-3 btn-3d btn-3d-secondary text-xs">
+            Challenge
+          </button>}
       </div>
-      
+      {message && <p role="status" className="text-sm">{message}</p>}
+
       <Link
         to="/"
         className="block w-full px-4 py-2.5 bg-transparent hover:bg-surface-base text-text-muted hover:text-text-primary text-center font-semibold rounded-xl text-xs transition-colors"

@@ -33,9 +33,10 @@ For browser checks, use Chrome and a local Worker with the latest build. The opt
 npm install --no-save --package-lock=false playwright
 node tests/controls.cjs
 node tests/lobby.cjs
+node tests/cursors.cjs
 ```
 
-Set `HRSH_URL` to override the default local origin. The controls test simulates slow profile sync and checks keyboard and touch input. The lobby test deliberately waits twice so the room can hibernate before Ready and between turns.
+Set `HRSH_URL` to override the default local origin. The controls test simulates slow profile sync and checks keyboard and touch input. The lobby test deliberately waits twice so the room can hibernate before Ready and between turns. The cursor test verifies character alignment in two browser sessions, mobile resizing, backspacing, rejoining, and spectator mode.
 
 ## Adding a game
 

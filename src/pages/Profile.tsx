@@ -106,24 +106,24 @@ export default function Profile() {
           <div className="w-16 h-16 rounded-full bg-surface-overlay flex items-center justify-center text-2xl border-2" style={{ borderColor: levelColor }}>
             {player.name?.[0]?.toUpperCase() || '?'}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             {editingName ? (
-              <div className="flex gap-2">
-                <input
+              <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void handleSaveName()}}>
+                <input aria-label="Nickname" onKeyDown={e=>{if(e.key==='Escape')setEditingName(false)}}
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  className="bg-surface-base border border-border-default rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-hrsh-accent"
+                  className="w-full min-w-0 bg-surface-base border border-border-default rounded-lg px-3 py-1.5 text-base focus:outline-none focus:border-hrsh-accent"
                   autoFocus
                   maxLength={20}
                 />
                 {(/[@<>]|[0-9]{5}/.test(nameInput) || nameInput.trim().length < 2) && <small role="alert">Use a nickname with 2–20 characters and no contact details.</small>}
-                <button onClick={handleSaveName} className="px-3 py-1.5 bg-hrsh-accent text-white rounded-lg text-xs font-medium active-press">Save</button>
-                <button onClick={() => setEditingName(false)} className="px-3 py-1.5 text-text-muted text-xs">Cancel</button>
-              </div>
+                <button type="submit" disabled={nameInput.trim().length<2 || /[@<>]|[0-9]{5}/.test(nameInput)} className="px-3 py-1.5 bg-hrsh-accent text-white rounded-lg text-xs font-medium active-press">Save</button>
+                <button type="button" onClick={() => setEditingName(false)} className="px-3 py-1.5 text-text-muted text-xs">Cancel</button>
+              </form>
             ) : (
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold">{player.name || 'Anonymous'}</h1>
+                <h1 className="text-xl font-bold break-all">{player.name || 'Anonymous'}</h1>
                 <button
                   onClick={() => { setNameInput(player.name); setEditingName(true); }}
                   className="text-text-muted hover:text-text-secondary text-xs"
