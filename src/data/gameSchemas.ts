@@ -221,14 +221,10 @@ export const wordGuesserSchema: GameSettingDefinition[] = [
 ];
 
 export const typingSchema: GameSettingDefinition[] = [
-  { key: 'teamMode', type: 'toggle', label: 'Team Mode', defaultValue: false },
-  { key: 'difficulty', type: 'select', label: 'Difficulty', defaultValue: 'normal', options: [{label: 'Beginner', value: 'easy'}, {label: 'Intermediate', value: 'normal'}, {label: 'Advanced (Punctuation)', value: 'hard'}, {label: 'Expert (Numbers & Syms)', value: 'expert'}, {label: 'Chaos', value: 'chaos'}] },
+  { key: 'difficulty', type: 'select', label: 'Difficulty', defaultValue: 'normal', options: [{label: 'Short words', value: 'easy'}, {label: 'Everyday', value: 'normal'}, {label: 'Punctuation', value: 'hard'}] },
   { key: 'paragraphLength', type: 'select', label: 'Length', defaultValue: 100, options: [{label: '50 words', value: 50}, {label: '100 words', value: 100}, {label: '150 words', value: 150}, {label: '250 words', value: 250}, {label: '500 words', value: 500}] },
-  { key: 'duration', type: 'select', label: 'Time Limit', defaultValue: 60, options: [{label: '30 Seconds', value: 30}, {label: '60 Seconds', value: 60}, {label: '120 Seconds', value: 120}, {label: 'Unlimited', value: 0}] },
-  { key: 'punctuation', type: 'toggle', label: 'Punctuation ON', defaultValue: true },
-  { key: 'numbers', type: 'toggle', label: 'Numbers ON', defaultValue: false },
-  { key: 'strictMode', type: 'toggle', label: 'Strict Mode (No Backspace)', defaultValue: false },
-  { key: 'scoring', type: 'select', label: 'Scoring', defaultValue: 'balanced', options: [{label: 'Balanced', value: 'balanced'}, {label: 'Speed-focused', value: 'speed'}, {label: 'Accuracy-focused', value: 'accuracy'}, {label: 'Hardcore', value: 'hardcore'}] },
+  { key: 'duration', type: 'select', label: 'Time Limit', defaultValue: 60, options: [{label: '30 Seconds', value: 30}, {label: '60 Seconds', value: 60}, {label: '120 Seconds', value: 120}] },
+  { key: 'numbers', type: 'toggle', label: 'Mix in numbers', defaultValue: false },
 ];
 
 export const chessSchema: GameSettingDefinition[] = [
@@ -328,7 +324,7 @@ export const GAME_SCHEMAS: Record<string, GameSettingDefinition[]> = {
   'tic-tac-toe': tictactoeSchema,
   'connect-four': connectfourSchema,
   'word-guesser': wordGuesserSchema,
-  'typing-test': typingSchema,
+  'typing': typingSchema,
   'chess': chessSchema,
   'minesweeper': minesweeperSchema,
   'sudoku': sudokuSchema,

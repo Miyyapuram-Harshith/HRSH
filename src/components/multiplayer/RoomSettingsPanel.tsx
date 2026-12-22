@@ -39,7 +39,7 @@ export function RoomSettingsPanel({ mode, initialSettings, onSubmit, onCancel, p
     e.preventDefault();
     onSubmit({
       gameId,
-      mode: gameMode,
+      mode: gameId === 'typing' ? `${gameSettings.duration ?? 60}s` : gameMode,
       maxPlayers,
       visibility,
       roomName,
@@ -169,7 +169,7 @@ export function RoomSettingsPanel({ mode, initialSettings, onSubmit, onCancel, p
       <div className="bg-surface-overlay border border-border-default rounded-2xl p-4 space-y-4">
         <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider mb-2">Mode & Players</h3>
         
-        {selectedGame.modes.length > 1 && (
+        {gameId !== 'typing' && selectedGame.modes.length > 1 && (
           <div>
             <div className="flex gap-2 p-1 bg-surface-base border border-border-default rounded-xl">
               {selectedGame.modes.map((m) => (

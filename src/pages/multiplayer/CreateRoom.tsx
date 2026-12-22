@@ -79,7 +79,6 @@ export default function CreateRoom() {
           <RoomSettingsPanel 
             mode="create"
             initialSettings={game?.multiplayer ? {gameId: game.id, mode: game.modes[0].id, maxPlayers: game.defaultMaxPlayers ?? Math.max(2, game.minPlayers)} : undefined} 
-            initialSettings={{ roomName: `${player?.name || 'Player'}'s Room` }}
             onSubmit={handleCreate} 
           />
         )}

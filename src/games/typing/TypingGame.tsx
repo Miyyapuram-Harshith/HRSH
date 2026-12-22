@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useEffectEvent, useState, useCallback, useRef, useEffect } from 'react';
 import type { GameComponentProps, GameResult } from '../../types/game';
 import { useRoomStore } from '../../stores/roomStore';
 import { usePlayerStore } from '../../stores/playerStore';
@@ -39,126 +39,52 @@ function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplay
   const roomPlayers = useRoomStore(state => state.players);
   const myPlayerId = usePlayerStore(state => state.player?.id);
   
-  const [duration, setDuration] = useState(60);
-  const [text, setText] = useState('');
-  const [timeLeft, setTimeLeft] = useState(60);
-  
-  // High-level match states
-  const [hasStarted, setHasStarted] = useState(false); 
+  const [seconds, setSeconds] = useState(60);
+  const duration = multiplayerState?.duration ?? seconds;
+  const [passage, setPassage] = useState(() => generateText(240));
+  const text = multiplayerState?.challenge ?? passage;
+  const [timeLeft, setTimeLeft] = useState(duration);
+  const [hasStarted, setHasStarted] = useState(false);
   const [hasFinished, setHasFinished] = useState(false);
-  
-  // Local fast UI updates (WPM, Accuracy, Progress)
   const [localStats, setLocalStats] = useState({ wpm: 0, accuracy: 100, progress: 0 });
   const [liveEvent, setLiveEvent] = useState<string | null>(null);
-  
-  // Countdown logic
-  const [countdown, setCountdown] = useState<number | null>(null);
-  
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Initialization
-  useEffect(() => {
-    let targetDuration = 60;
-    if (isMultiplayer && multiplayerState) {
-      targetDuration = multiplayerState.duration || 60;
-      setDuration(targetDuration);
-      setText(multiplayerState.challenge || 'Waiting for text...');
-      
-      if (multiplayerState.startTime) {
-        const timeUntilStart = multiplayerState.startTime - Date.now();
-        if (timeUntilStart > 0) {
-            setCountdown(Math.ceil(timeUntilStart / 1000));
-            setHasStarted(false);
-        } else {
-            setCountdown(null);
-            if (!hasStarted) {
-                onGameStart();
-                setHasStarted(true);
-            }
-        }
-      } else {
-        if (!hasStarted) {
-          onGameStart();
-          setHasStarted(true);
-        }
-      }
-    } else {
-      setDuration(60);
-      setText(generateText(200));
-      setCountdown(null);
-    }
-  }, [isMultiplayer, multiplayerState, onGameStart, hasStarted]);
-
-  // Main Timer Loop
-  useEffect(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-
-    if (!isPaused) {
-      timerRef.current = setInterval(() => {
-        if (isMultiplayer && multiplayerState?.startTime) {
-            const timeUntilStart = multiplayerState.startTime - Date.now();
-            if (timeUntilStart > 0) {
-                setCountdown(Math.ceil(timeUntilStart / 1000));
-                return; // Don't start game timer yet
-            } else if (countdown !== null) {
-                setCountdown(null);
-                if (!hasStarted) {
-                    setHasStarted(true);
-                    onGameStart();
-                }
-            }
-        }
-
-        if (hasStarted && !hasFinished) {
-            let remaining = duration;
-            
-            if (isMultiplayer && multiplayerState?.startTime) {
-              // Authoritative sync with server time
-              const elapsed = Math.floor((Date.now() - multiplayerState.startTime) / 1000);
-              remaining = Math.max(0, duration - elapsed);
-            } else {
-              // Solo mode decrement
-              setTimeLeft(prev => {
-                const next = prev - 1;
-                if (next <= 0) handleAutoFinish();
-                return Math.max(0, next);
-              });
-              return;
-            }
-
-            setTimeLeft(remaining);
-            if (remaining <= 0) {
-              handleAutoFinish();
-            }
-        }
-      }, 1000);
-    }
-    
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [hasStarted, hasFinished, isPaused, isMultiplayer, multiplayerState, duration]);
-
-  const handleAutoFinish = useCallback(() => {
+  const [countdown, setCountdown] = useState<number | null>(isMultiplayer ? 2 : null);
+  const start = multiplayerState?.startTime;
+  const elapsed = useRef(0);
+  const finish = useEffectEvent(() => {
     if (hasFinished) return;
     setHasFinished(true);
-    
-    // We didn't finish the text naturally, time ran out. Send what we have.
-    if (isMultiplayer && onMatchFinished) {
-      onMatchFinished(localStats.progress, localStats.wpm);
-    } else if (!isMultiplayer) {
-      const result: GameResult = {
-        gameId: 'typing',
-        mode: `${duration}s`,
-        score: localStats.wpm,
-        won: localStats.wpm >= 30,
-        duration: duration * 1000,
-        moves: 0, // total chars
-        personalBest: false,
-        data: { wpm: localStats.wpm, accuracy: localStats.accuracy, duration },
-        timestamp: Date.now(),
-      };
-      onGameEnd(result);
-    }
-  }, [hasFinished, isMultiplayer, onMatchFinished, localStats, duration, onGameEnd]);
+    const moves = Math.round(localStats.progress * text.length);
+    const wpm = Math.round(moves * 12 / duration);
+    if (isMultiplayer) onMatchFinished?.(localStats.progress, wpm);
+    else onGameEnd({
+      gameId: 'typing', mode: `${duration}s`, score: wpm, won: wpm >= 30,
+      duration: duration * 1000, moves, personalBest: false,
+      data: { wpm, accuracy: localStats.accuracy, duration }, timestamp: Date.now()
+    });
+  });
+  useEffect(() => {
+    if (isPaused || hasFinished || (!start && !hasStarted)) return;
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (start && now < start) {
+        setCountdown(Math.ceil((start - now) / 1000));
+        return;
+      }
+      setCountdown(null);
+      setHasStarted(true);
+      elapsed.current = start ? now - start : elapsed.current + now - last;
+      last = now;
+      const remaining = Math.max(0, duration - Math.floor(elapsed.current / 1000));
+      setTimeLeft(remaining);
+      if (!remaining) {
+        clearInterval(timer);
+        finish();
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [duration, start, isPaused, hasStarted, hasFinished]);
 
   // Callbacks from TypingArea
   const handleLocalStatsUpdate = useCallback((wpm: number, accuracy: number, progress: number) => {
@@ -199,7 +125,7 @@ function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplay
           }
       }
     }
-  }, [isMultiplayer, onMatchProgress, roomPlayers]);
+  }, [isMultiplayer, onMatchProgress, roomPlayers, myPlayerId]);
 
   const handleTypingFinish = useCallback((wpm: number, accuracy: number, elapsedMs: number) => {
     if (hasFinished) return;
@@ -231,13 +157,14 @@ function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplay
   }, [isMultiplayer, hasStarted, onGameStart]);
 
   const handleSoloDurationChange = (seconds: number) => {
-    setDuration(seconds);
+    elapsed.current = 0;
+    setSeconds(seconds);
     setTimeLeft(seconds);
-    setText(generateText(200));
+    setPassage(generateText(240));
     setHasStarted(false);
     setHasFinished(false);
     setLocalStats({ wpm: 0, accuracy: 100, progress: 0 });
-    if (timerRef.current) clearInterval(timerRef.current);
+
   };
 
   return (
@@ -250,7 +177,7 @@ function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplay
           <div className="flex gap-2 bg-surface-raised p-1 rounded-xl border border-border-default">
             {TIME_OPTIONS.map((opt) => (
               <button
-                key={opt.id}
+                key={opt.id} disabled={hasStarted}
                 onClick={() => handleSoloDurationChange(opt.seconds)}
                 className={`px-4 py-1.5 rounded-lg text-sm font-bold transition-all ${
                   duration === opt.seconds 
@@ -296,7 +223,17 @@ function TypingGame({ onGameStart, onGameEnd, onScoreUpdate, isPaused, multiplay
                   {liveEvent}
               </div>
           )}
-          <TypingArea 
+          <div className="rounded-2xl mb-4 p-4 bg-gradient-to-r from-indigo-950 via-purple-900 to-sky-900">
+            <div className="flex justify-between font-bold text-sm">
+              <span>{hasStarted ? 'Orbit sprint' : 'Type the highlighted letters'}</span>
+              <span>{Math.round(localStats.progress * text.length)} correct</span>
+            </div>
+            <div className="relative mx-3 mt-5 mb-2 h-2 rounded-full bg-white/20">
+              <div className="h-full bg-cyan-300 rounded-full transition-all" style={{width: localStats.progress * 100 + '%'}} />
+              <span className="absolute -top-3 -translate-x-1/2 text-xl transition-all" style={{left: localStats.progress * 100 + '%'}}>🚀</span>
+            </div>
+          </div>
+          <TypingArea key={text} startAt={start}
             challengeText={text}
             isPaused={isPaused || hasFinished || (countdown !== null && countdown > 0)}
             started={hasStarted}

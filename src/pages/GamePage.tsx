@@ -197,13 +197,14 @@ export default function GamePage() {
         )}
 
         {/* Play button */}
-        <div className="mt-6">
-          <button
+        <div className="mt-6 flex gap-4 flex-wrap">
+          {game.multiplayer && <Link className="rounded-xl bg-cyan-300 text-indigo-950 px-6 py-3 font-black" to={`/room/create?game=${game.id}`}>Play with friends →</Link>}
+          {!['imposter','word-guesser','snake-arena','chess'].includes(game.id) && <button
             onClick={() => setPlaying(true)}
             className="w-full sm:w-auto px-10 py-3.5 btn-3d btn-3d-primary text-sm"
           >
             ▶ Play Now
-          </button>
+          </button>}
         </div>
       </div>
 

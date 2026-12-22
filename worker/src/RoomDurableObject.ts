@@ -250,7 +250,7 @@ export class RoomDurableObject {
         gameSettings: initSettings.gameSettings || {}
       };
 
-      this.settings = { ...baseSettings, ...initSettings };
+      this.settings = baseSettings;
       this.gameId = this.settings.gameId;
       this.mode = this.settings.mode;
       
@@ -277,6 +277,7 @@ export class RoomDurableObject {
       }
     }
 
+    if (!this.teamsEnabled && (this.settings.gameSettings?.teams || this.settings.gameSettings?.teamMode)) this.initializeTeams();
     const activePlayersCount = Array.from(this.players.values()).filter(p => !p.isSpectator).length;
     const isFull = activePlayersCount >= this.settings.maxPlayers;
     
@@ -462,22 +463,21 @@ export class RoomDurableObject {
         break;
 
       case 'MATCH_PROGRESS':
-        if (this.status === 'PLAYING' || this.status === 'FINISHING') {
-          if (!player.finished) {
-            player.progress = msg.payload.progress;
-            player.liveMetricValue = msg.payload.liveMetricValue;
-          }
-        }
-        break;
-
-      case 'MATCH_FINISHED':
-        if (this.status === 'PLAYING' || this.status === 'FINISHING') {
+      case 'MATCH_FINISHED': {
+        if (this.status !== 'PLAYING' && this.status !== 'FINISHING') break;
+        if (this.settings?.gameId !== 'typing' || player.isSpectator || player.finished ||
+            Date.now() < this.gameState.startTime) break;
+        const { progress, liveMetricValue } = msg.payload ?? {};
+        if (!Number.isFinite(progress) || progress < 0 || progress > 1 ||
+            !Number.isFinite(liveMetricValue) || liveMetricValue < 0) break;
+        player.progress = progress;
+        player.liveMetricValue = liveMetricValue;
+        if (msg.type === 'MATCH_FINISHED') {
           player.finished = true;
-          player.progress = msg.payload.progress;
-          player.liveMetricValue = msg.payload.liveMetricValue;
           this.checkMatchEnd();
         }
         break;
+      }
 
       case 'REMATCH':
         if (this.status === 'RESULTS' && player.isHost) {
@@ -590,11 +590,14 @@ export class RoomDurableObject {
           this.broadcastState();
         }
       }, 1000);
-    } else if (this.settings?.gameId === 'typing-test') {
+    } else if (this.settings?.gameId === 'typing') {
       if (this.progressTickTimer) clearInterval(this.progressTickTimer);
       this.progressTickTimer = setInterval(() => this.tickProgressBroadcast(), 500);
       
-      setTimeout(() => this.endMatch(), this.gameState.duration * 1000 + 2000);
+      const race = this.gameState;
+      setTimeout(() => {
+        if (this.gameState === race) this.endMatch();
+      }, race.startTime - Date.now() + race.duration * 1000 + 1200);
     }
 
     this.broadcastState();
@@ -654,7 +657,7 @@ export class RoomDurableObject {
 
     const activePlayers = Array.from(this.players.values()).filter(p => !p.isSpectator);
     // Sort players by progress or score to compute ranks
-    const sorted = [...activePlayers].sort((a, b) => b.progress - a.progress);
+    const sorted = [...activePlayers].sort((a, b) => b.progress - a.progress || b.liveMetricValue - a.liveMetricValue);
     sorted.forEach((p, index) => {
       p.rank = index + 1;
     });
@@ -673,7 +676,7 @@ export class RoomDurableObject {
     });
 
     for (const p of this.players.values()) {
-      if (p.ws && p.ws.readyState === WebSocket.READY_STATE_OPEN) {
+      if (p.ws && p.ws.readyState === WebSocket.OPEN) {
         try { p.ws.send(msg); } catch (e) {}
       }
     }
@@ -691,12 +694,14 @@ export class RoomDurableObject {
   }
 
   private endMatch() {
+    if (this.status !== 'PLAYING' && this.status !== 'FINISHING') return;
+    this.tickProgressBroadcast();
     this.status = 'RESULTS';
     if (this.progressTickTimer) {
       clearInterval(this.progressTickTimer);
       this.progressTickTimer = null;
     }
-    this.tickProgressBroadcast(); // Final flush
+
     
     // Save match to D1 Database
     if (this.env.DB && this.settings?.gameId) {
@@ -765,7 +770,7 @@ export class RoomDurableObject {
             clearInterval(this.gameTickTimer);
             this.gameTickTimer = null;
           }
-        } else if (this.settings?.gameId === 'typing-test') {
+        } else if (this.settings?.gameId === 'typing') {
           player.finished = true;
           this.checkMatchEnd();
         }
@@ -794,7 +799,7 @@ export class RoomDurableObject {
     }));
 
     for (const p of this.players.values()) {
-      if (p.ws && p.ws.readyState === WebSocket.READY_STATE_OPEN) {
+      if (p.ws && p.ws.readyState === WebSocket.OPEN) {
         
         // Mask state per player if needed
         let playerGameState = this.gameState;

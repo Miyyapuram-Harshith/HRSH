@@ -190,11 +190,11 @@ const games: GameMetadata[] = [
       { id: '60s', label: '60 seconds' },
       { id: '120s', label: '2 minutes' },
     ],
-    controls: { keyboard: ['Full keyboard'], touch: false },
+    controls: { keyboard: ['Full keyboard'], touch: true },
     tags: ['typing', 'speed', 'wpm'],
     color: '#8b5cf6',
     icon: '⌨️',
-    settingsSchema: GAME_SCHEMAS['typing-test'],
+    settingsSchema: GAME_SCHEMAS['typing'],
     customizationSchema: GAME_CUSTOMIZATION_SCHEMAS['typing'],
     defaultCustomization: defaultTypingCustomization,
     matchProfile: {

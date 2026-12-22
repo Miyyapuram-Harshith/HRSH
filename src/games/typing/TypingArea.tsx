@@ -3,6 +3,7 @@ import { usePlayerStore } from '../../stores/playerStore';
 import type { PlayerInfo } from '../../stores/roomStore';
 
 interface TypingAreaProps {
+  startAt?: number;
   challengeText: string;
   isPaused: boolean;
   onProgressThrottled: (progress: number, wpm: number) => void;
@@ -15,7 +16,7 @@ interface TypingAreaProps {
 }
 
 export const TypingArea = memo(function TypingArea({ 
-  challengeText, 
+  startAt, challengeText,
   isPaused, 
   onProgressThrottled, 
   onFinish,
@@ -77,6 +78,8 @@ export const TypingArea = memo(function TypingArea({
     if (finished || isPaused) return;
 
     const value = e.target.value;
+    if (value.length > typed.length + 1 || value.length > challengeText.length) return;
+    if (!startTime.current) startTime.current = startAt || Date.now();
 
     if (!started) {
       startTime.current = Date.now();
@@ -102,7 +105,7 @@ export const TypingArea = memo(function TypingArea({
       ? Math.round((correctChars.current / totalChars.current) * 100)
       : 100;
       
-    const progress = Math.min(1, totalChars.current / Math.max(1, challengeText.length));
+    const progress = Math.min(1, correctChars.current / Math.max(1, challengeText.length));
 
     // Update local UI (fast)
     if (onLocalStatsUpdate) {
@@ -117,14 +120,14 @@ export const TypingArea = memo(function TypingArea({
     }
 
     // Auto-end if typed all text
-    if (value.length >= challengeText.length) {
+    if (value === challengeText) {
       setFinished(true);
       const finalElapsed = Date.now() - startTime.current;
       onFinish(liveWpm, liveAccuracy, finalElapsed);
       // Final flush
       onProgressThrottled(1, liveWpm);
     }
-  }, [finished, isPaused, started, challengeText, onFirstKeydown, onLocalStatsUpdate, onProgressThrottled, onFinish]);
+  }, [startAt, typed.length, finished, isPaused, started, challengeText, onFirstKeydown, onLocalStatsUpdate, onProgressThrottled, onFinish]);
 
   const fontClass = fontStyle === 'sans' ? 'font-sans' : fontStyle === 'serif' ? 'font-serif' : fontStyle === 'terminal' ? 'font-mono tracking-wider' : 'font-mono';
 
@@ -199,7 +202,11 @@ export const TypingArea = memo(function TypingArea({
       }`}
       onClick={handleAreaClick}
     >
-      <div 
+      <div className="mb-2 text-sm font-bold text-cyan-300">
+        {typed && !challengeText.startsWith(typed) ? 'Use backspace to fix the red letters' :
+          <>Next key <kbd className="rounded bg-white/15 px-3 py-1">{challengeText[typed.length] === ' ' ? 'Space' : challengeText[typed.length]}</kbd></>}
+      </div>
+      <div
         ref={scrollContainerRef}
         className={`${fontClass} text-sm sm:text-lg leading-relaxed h-32 sm:h-48 overflow-y-auto overflow-x-hidden select-none whitespace-pre-wrap break-words scrollbar-hide scroll-smooth relative pt-8 pb-16`}
       >
@@ -213,7 +220,9 @@ export const TypingArea = memo(function TypingArea({
         onChange={handleInput}
         disabled={finished || isPaused}
         className="absolute top-0 left-0 w-full h-full opacity-0 cursor-text"
-        placeholder=""
+        aria-label="Type the passage"
+        onPaste={e => e.preventDefault()}
+        onDrop={e => e.preventDefault()}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
