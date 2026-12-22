@@ -13,4 +13,3 @@ export function racerPositions(players: PlayerInfo[], self: string | undefined, 
     offline: p.connectionState !== 'CONNECTED'
   })).filter(p => p.id !== self)
 }
-
