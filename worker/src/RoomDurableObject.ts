@@ -50,7 +50,7 @@ export class RoomDurableObject {
   private gameId: string = 'tic-tac-toe';
   private mode: string = 'classic';
   private gameSettings: any = {};
-  private roomCode: string = '';
+
   private createdAt: number = 0;
   
   // Team systems
@@ -77,7 +77,7 @@ export class RoomDurableObject {
       this.gameId = (await this.state.storage.get('gameId')) || 'tic-tac-toe';
       this.mode = (await this.state.storage.get('mode')) || 'classic';
       this.gameSettings = (await this.state.storage.get('gameSettings')) || {};
-      this.roomCode = (await this.state.storage.get('roomCode')) || '';
+
       this.createdAt = (await this.state.storage.get('createdAt')) || Date.now();
     });
   }
@@ -88,6 +88,7 @@ export class RoomDurableObject {
     this.roomId = segments[3];
 
     if (url.pathname.startsWith('/api/init/') && request.method === 'POST') {
+      if (this.isCreated) return new Response('Room exists', { status: 409 });
       this.isCreated = true;
       let payload: any = {};
       try {
@@ -127,7 +128,7 @@ export class RoomDurableObject {
       this.mode = mode;
       this.settings = baseSettings;
       this.gameSettings = baseSettings.gameSettings;
-      this.roomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+
       this.createdAt = Date.now();
       
       await Promise.all([
@@ -136,12 +137,12 @@ export class RoomDurableObject {
         this.state.storage.put('mode', this.mode),
         this.state.storage.put('settings', this.settings),
         this.state.storage.put('gameSettings', this.gameSettings),
-        this.state.storage.put('roomCode', this.roomCode),
+
         this.state.storage.put('createdAt', this.createdAt)
       ]);
 
       return new Response(JSON.stringify({
-        roomCode: this.roomCode,
+        roomCode: this.roomId,
         gameId: this.gameId,
         mode: this.mode,
         settings: this.settings,
@@ -174,14 +175,14 @@ export class RoomDurableObject {
     try {
       const msg = JSON.parse(message as string);
       const attachment = ws.deserializeAttachment();
-      const playerId = msg.playerId || attachment?.playerId || 'unknown';
+      const playerId = attachment?.playerId || 'unknown';
       
       if (msg.type === 'ROOM_JOIN') {
         await this.handleRoomJoin(ws, msg, attachment);
       } else if (msg.type === 'PING') {
         ws.send(JSON.stringify({ type: 'PONG' }));
       } else {
-        await this.handleMessage(playerId, msg);
+        if (this.players.get(playerId)?.ws === ws) await this.handleMessage(playerId, msg);
       }
     } catch (err) {
       console.error('Invalid message format', err);
@@ -190,20 +191,20 @@ export class RoomDurableObject {
 
   async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean) {
     const attachment = ws.deserializeAttachment();
-    if (attachment?.playerId) {
+    if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
     }
   }
 
   async webSocketError(ws: WebSocket, error: unknown) {
     const attachment = ws.deserializeAttachment();
-    if (attachment?.playerId) {
+    if (attachment?.playerId && this.players.get(attachment.playerId)?.ws === ws) {
       this.handleDisconnect(attachment.playerId);
     }
   }
 
   private async handleRoomJoin(ws: WebSocket, msg: any, attachment: any) {
-    const playerId = msg.playerId || attachment?.playerId;
+    const playerId = attachment?.playerId;
     const playerName = msg.playerName || attachment?.playerName;
     const initialSettings = msg.initialSettings;
     
@@ -249,7 +250,7 @@ export class RoomDurableObject {
         gameSettings: initSettings.gameSettings || {}
       };
 
-      this.settings = { ...baseSettings, ...initSettings };
+      this.settings = baseSettings;
       this.gameId = this.settings.gameId;
       this.mode = this.settings.mode;
       
@@ -276,6 +277,7 @@ export class RoomDurableObject {
       }
     }
 
+    if (!this.teamsEnabled && (this.settings.gameSettings?.teams || this.settings.gameSettings?.teamMode)) this.initializeTeams();
     const activePlayersCount = Array.from(this.players.values()).filter(p => !p.isSpectator).length;
     const isFull = activePlayersCount >= this.settings.maxPlayers;
     
@@ -289,7 +291,7 @@ export class RoomDurableObject {
     let assignedTeamId: string | undefined;
     
     if (this.teamsEnabled && msg.requestedTeamCode) {
-      const requestedTeam = this.teams.find(t => t.joinCode === msg.requestedTeamCode);
+      const requestedTeam = this.teams.find(t => t.joinCode === msg.requestedTeamCode || t.id === msg.requestedTeamCode);
       if (requestedTeam) {
         // Count players in team
         const teamPlayers = Array.from(this.players.values()).filter(p => p.teamId === requestedTeam.id);
@@ -454,28 +456,28 @@ export class RoomDurableObject {
         break;
 
       case 'GAME_ACTION':
+        if (player.isSpectator) break;
         if (this.status === 'PLAYING' || this.status === 'FINISHING') {
           this.processGameAction(playerId, msg.action);
         }
         break;
 
       case 'MATCH_PROGRESS':
-        if (this.status === 'PLAYING' || this.status === 'FINISHING') {
-          if (!player.finished) {
-            player.progress = msg.payload.progress;
-            player.liveMetricValue = msg.payload.liveMetricValue;
-          }
-        }
-        break;
-
-      case 'MATCH_FINISHED':
-        if (this.status === 'PLAYING' || this.status === 'FINISHING') {
+      case 'MATCH_FINISHED': {
+        if (this.status !== 'PLAYING' && this.status !== 'FINISHING') break;
+        if (!this.isRace() || player.isSpectator || player.finished ||
+            Date.now() < this.gameState.startTime) break;
+        const { progress, liveMetricValue } = msg.payload ?? {};
+        if (!Number.isFinite(progress) || progress < 0 || progress > 1 ||
+            !Number.isFinite(liveMetricValue) || liveMetricValue < 0) break;
+        player.progress = progress;
+        player.liveMetricValue = liveMetricValue;
+        if (msg.type === 'MATCH_FINISHED') {
           player.finished = true;
-          player.progress = msg.payload.progress;
-          player.liveMetricValue = msg.payload.liveMetricValue;
           this.checkMatchEnd();
         }
         break;
+      }
 
       case 'REMATCH':
         if (this.status === 'RESULTS' && player.isHost) {
@@ -558,6 +560,10 @@ export class RoomDurableObject {
     }
   }
 
+  private isRace() {
+    return ['typing','hrsh-karts','puff-patrol'].includes(this.settings?.gameId ?? '');
+  }
+
   private startGame() {
     this.status = 'PLAYING';
     
@@ -588,11 +594,14 @@ export class RoomDurableObject {
           this.broadcastState();
         }
       }, 1000);
-    } else if (this.settings?.gameId === 'typing-test') {
+    } else if (this.isRace()) {
       if (this.progressTickTimer) clearInterval(this.progressTickTimer);
       this.progressTickTimer = setInterval(() => this.tickProgressBroadcast(), 500);
       
-      setTimeout(() => this.endMatch(), this.gameState.duration * 1000 + 2000);
+      const race = this.gameState;
+      setTimeout(() => {
+        if (this.gameState === race) this.endMatch();
+      }, race.startTime - Date.now() + race.duration * 1000 + 1200);
     }
 
     this.broadcastState();
@@ -652,7 +661,7 @@ export class RoomDurableObject {
 
     const activePlayers = Array.from(this.players.values()).filter(p => !p.isSpectator);
     // Sort players by progress or score to compute ranks
-    const sorted = [...activePlayers].sort((a, b) => b.progress - a.progress);
+    const sorted = [...activePlayers].sort((a, b) => b.progress - a.progress || b.liveMetricValue - a.liveMetricValue);
     sorted.forEach((p, index) => {
       p.rank = index + 1;
     });
@@ -671,7 +680,7 @@ export class RoomDurableObject {
     });
 
     for (const p of this.players.values()) {
-      if (p.ws && p.ws.readyState === WebSocket.READY_STATE_OPEN) {
+      if (p.ws && p.ws.readyState === WebSocket.OPEN) {
         try { p.ws.send(msg); } catch (e) {}
       }
     }
@@ -689,12 +698,14 @@ export class RoomDurableObject {
   }
 
   private endMatch() {
+    if (this.status !== 'PLAYING' && this.status !== 'FINISHING') return;
+    this.tickProgressBroadcast();
     this.status = 'RESULTS';
     if (this.progressTickTimer) {
       clearInterval(this.progressTickTimer);
       this.progressTickTimer = null;
     }
-    this.tickProgressBroadcast(); // Final flush
+
     
     // Save match to D1 Database
     if (this.env.DB && this.settings?.gameId) {
@@ -763,7 +774,7 @@ export class RoomDurableObject {
             clearInterval(this.gameTickTimer);
             this.gameTickTimer = null;
           }
-        } else if (this.settings?.gameId === 'typing-test') {
+        } else if (this.isRace()) {
           player.finished = true;
           this.checkMatchEnd();
         }
@@ -792,7 +803,7 @@ export class RoomDurableObject {
     }));
 
     for (const p of this.players.values()) {
-      if (p.ws && p.ws.readyState === WebSocket.READY_STATE_OPEN) {
+      if (p.ws && p.ws.readyState === WebSocket.OPEN) {
         
         // Mask state per player if needed
         let playerGameState = this.gameState;
@@ -804,7 +815,7 @@ export class RoomDurableObject {
           type: 'ROOM_STATE',
           state: {
             roomId: this.roomId,
-            roomCode: this.roomCode,
+            roomCode: this.roomId,
             version: this.version,
             status: this.status,
             settings: this.settings,

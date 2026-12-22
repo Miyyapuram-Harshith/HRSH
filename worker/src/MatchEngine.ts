@@ -3,6 +3,9 @@ import { Chess } from 'chess.js';
 export class MatchEngine {
   static initialize(gameId: string, settings: any, activePlayers: any[]) {
     const playerIds = activePlayers.map(p => p.id);
+    if (gameId === 'hrsh-karts' || gameId === 'puff-patrol') {
+      return { players: playerIds, seed: Date.now() >>> 0, startTime: Date.now()+3000, duration:45 }
+    }
     if (gameId === 'tic-tac-toe') {
       return {
         board: Array(9).fill(null),
@@ -121,7 +124,8 @@ export class MatchEngine {
       };
     } else if (gameId === 'typing') {
       const difficulty = settings?.gameSettings?.difficulty || 'normal';
-      const duration = settings?.gameSettings?.duration || 60;
+      const seconds = Number(settings?.gameSettings?.duration);
+      const duration = [30,60,120].includes(seconds) ? seconds : 60;
       
       const words = [
         'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'it', 'for', 'not', 'on', 'with',
@@ -135,11 +139,13 @@ export class MatchEngine {
         'many', 'help', 'where', 'world', 'right', 'still', 'through', 'life', 'game', 'play'
       ];
       
-      // Calculate word count needed (approx 100 words per minute + buffer)
-      const wordCount = Math.ceil((duration / 60) * 120);
+      const length = Number(settings?.gameSettings?.paragraphLength);
+      const wordCount = [50,100,150,250,500].includes(length) ? length : 100;
+      const pool = difficulty === 'easy' ? words.filter(word => word.length <= 4) : words;
       const selected = [];
       for (let i = 0; i < wordCount; i++) {
-        let word = words[Math.floor(Math.random() * words.length)];
+        let word = pool[Math.floor(Math.random() * pool.length)];
+        if (settings?.gameSettings?.numbers && i % 8 === 7) word += Math.floor(Math.random()*100);
         if (difficulty === 'hard' && Math.random() < 0.2) {
           // Capitalize randomly
           if (Math.random() < 0.5) word = word.charAt(0).toUpperCase() + word.slice(1);
@@ -151,9 +157,10 @@ export class MatchEngine {
       }
       
       return {
+        players: playerIds,
         challenge: selected.join(' '),
         duration: duration,
-        startTime: Date.now() + 5000 // 5 seconds buffer to allow countdowns to sync
+        startTime: Date.now() + 1500
       };
     } else if (gameId === 'imposter') {
         const words = ['APPLE', 'BANANA', 'ELEPHANT', 'GUITAR', 'PIRATE', 'GALAXY', 'OCEAN', 'MOUNTAIN', 'ROBOT', 'VAMPIRE'];
@@ -687,7 +694,7 @@ export class MatchEngine {
         return { updated: true, matchEnded: true };
       }
       return { updated: false, matchEnded: false };
-    } else if (gameId === 'typing') {
+    } else if (['typing','hrsh-karts','puff-patrol'].includes(gameId)) {
       return { updated: false, matchEnded: false };
     } else {
       if (gameState && gameState.players) {

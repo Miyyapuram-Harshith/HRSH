@@ -15,7 +15,7 @@ export class RoomEngine {
   private static currentRoomId: string | null = null;
   private static messageQueue: any[] = [];
   private static URL_BASE = import.meta.env.PROD 
-    ? `wss://${window.location.host}`
+    ? window.location.origin.replace(/^http/, 'ws')
     : 'ws://localhost:8787';
 
   static async connect(roomId: string, requestedTeamCode?: string | null) {
@@ -186,6 +186,7 @@ export class RoomEngine {
     }
     
     if (this.ws) {
+      this.ws.onclose = this.ws.onmessage = this.ws.onerror = this.ws.onopen = null;
       this.ws.close(4000); // 4000 = normal explicit close
       this.ws = null;
     }

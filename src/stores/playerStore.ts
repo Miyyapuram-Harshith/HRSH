@@ -92,7 +92,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (!player) {
       throw new Error('No player profile available');
     }
-    const newPlayer = await PlayerService.updateName(player.id, name);
+    const newPlayer = await PlayerService.updateName(player.id, name).catch(error => {
+      console.warn('Local storage unavailable. Using a session profile.', error);
+      return { ...player, name };
+    });
     set({
       player: newPlayer,
       isFirstVisit: false,

@@ -35,7 +35,7 @@ export default function Profile() {
 
   const handleSaveName = async () => {
     const trimmed = nameInput.trim();
-    if (trimmed.length >= 2) {
+    if (trimmed.length >= 2 && !/[@<>]|[0-9]{5}/.test(trimmed)) {
       await setName(trimmed);
       setEditingName(false);
     }
@@ -117,6 +117,7 @@ export default function Profile() {
                   autoFocus
                   maxLength={20}
                 />
+                {(/[@<>]|[0-9]{5}/.test(nameInput) || nameInput.trim().length < 2) && <small role="alert">Use a nickname with 2–20 characters and no contact details.</small>}
                 <button onClick={handleSaveName} className="px-3 py-1.5 bg-hrsh-accent text-white rounded-lg text-xs font-medium active-press">Save</button>
                 <button onClick={() => setEditingName(false)} className="px-3 py-1.5 text-text-muted text-xs">Cancel</button>
               </div>

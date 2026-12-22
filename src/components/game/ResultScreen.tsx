@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { PaceGraph } from '../../games/typing/TypingArea';
 import { Link } from 'react-router-dom';
 import { usePlayerStore } from '../../stores/playerStore';
 import { Confetti } from '../shared/LoadingStates';
@@ -29,13 +30,13 @@ const ResultSummary = ({ result, game, isPersonalBest }: any) => {
         {result.won ? '🎉' : '💪'}
       </div>
       <h2 className="text-xl font-bold mb-1">
-        {result.won ? 'You Win!' : 'Game Over'}
+        {game.id === 'typing' ? 'Session complete' : result.won ? 'You Win!' : 'Game Over'}
       </h2>
       <div
         className="text-4xl font-bold font-mono tabular-nums animate-[pop_0.4s_ease-out]"
         style={{ color: game.color }}
       >
-        {score.toLocaleString()}
+        {score.toLocaleString()}{game.id === 'typing' && ' WPM'}
       </div>
       {isPersonalBest && (
         <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 bg-status-success/10 text-status-success rounded-full text-xs font-semibold animate-[pop_0.5s_ease-out]">
@@ -192,10 +193,18 @@ export function ResultScreen({ game, result, isPersonalBest, xpGained = 0, onPla
     <>
       <Confetti active={showConfetti} />
       <div className="fixed inset-0 z-50 bg-surface-base/90 backdrop-blur-md flex items-center justify-center p-4 animate-[fade-in_0.2s_ease-out]">
-        <div className="w-full max-w-sm bg-surface-raised border border-border-default rounded-2xl overflow-hidden animate-[scale-in_0.3s_ease-out] text-center">
+        <div className="w-full max-w-sm bg-surface-raised border border-border-default rounded-2xl max-h-[92dvh] overflow-y-auto animate-[scale-in_0.3s_ease-out] text-center">
           <div className="p-6">
             <ResultSummary result={safeResult} game={game} isPersonalBest={isPersonalBest} />
-            <ResultStats result={safeResult} />
+            {game.id === 'typing' ? <div className="text-sm mb-4">
+              <div className="text-cyan-300"><PaceGraph samples={Array.isArray(result.data.samples)?result.data.samples:[]}/></div>
+              <p>{Number(result.data.accuracy)}% accuracy · {Number(result.data.best)} clean keys in a row</p>
+              <p>{Number(result.data.misses)} misses · {formatDuration(result.duration)}</p>
+              {Array.isArray(result.data.review) && result.data.review.length > 0 && <button className="mt-3 rounded-xl py-3 px-4 bg-cyan-300 text-indigo-950 font-bold" onClick={()=>{
+                try { sessionStorage.setItem('typing.drill','yes') } catch { /* optional */ }
+                onPlayAgain()
+              }}>Practice missed words → {result.data.review.slice(0,3).join(' · ')}</button>}
+            </div> : <ResultStats result={safeResult} />}
 
             {/* XP Gain */}
             {safeXpGained > 0 && (
@@ -218,9 +227,9 @@ export function ResultScreen({ game, result, isPersonalBest, xpGained = 0, onPla
               </div>
             )}
 
-            <ResultGameData result={safeResult} game={game} />
+            {game.id !== 'typing' && <ResultGameData result={safeResult} game={game} />}
             <ResultMoments moments={moments} />
-            <ResultCommentary commentary={commentary} />
+            {game.id !== 'typing' && <ResultCommentary commentary={commentary} />}
             <ResultActions onPlayAgain={onPlayAgain} game={game} result={safeResult} />
           </div>
         </div>

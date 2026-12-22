@@ -20,13 +20,18 @@ export default {
     }
     
     // Player API endpoints
-    if (url.pathname.startsWith('/api/player/sync') && request.method === 'POST') {
+    if (url.pathname === '/api/player/sync' && request.method === 'POST') {
       try {
         const payload: any = await request.json();
+        if (typeof payload?.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(payload.id) ||
+            typeof payload.name !== 'string' || payload.name.trim().length < 2 ||
+            payload.name.length > 20 || /[@<>]|[0-9]{5}/.test(payload.name)) {
+          return Response.json({ error: 'Invalid nickname or player ID' }, { status: 400 });
+        }
         if (env.DB) {
           const { Database } = await import('./db');
           const db = new Database(env.DB);
-          await db.createOrUpdatePlayer(payload.id, payload.name || 'Player');
+          await db.createOrUpdatePlayer(payload.id, payload.name.trim());
           const dbPlayer = await db.getPlayer(payload.id);
           return new Response(JSON.stringify(dbPlayer), {
             headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
@@ -59,17 +64,19 @@ export default {
       if (segments.length < 4) {
         return new Response('Bad Request', { status: 400 });
       }
-      const roomId = segments[3];
+      const roomId = segments[3].toUpperCase();
+      if (!/^[A-Z0-9]{5}$/.test(roomId)) return new Response('Invalid code', { status: 400 });
+      url.pathname = '/api/room/' + roomId;
       
       // Upgrade request is handled by the Durable Object
       const doId = env.ROOM.idFromName(roomId);
       const roomDO = env.ROOM.get(doId);
-      return roomDO.fetch(request);
+      return roomDO.fetch(new Request(url, request));
     }
 
     // Creating a room (generates a unique ID)
     if (url.pathname === '/api/create-room' && request.method === 'POST') {
-      const newRoomId = generateRoomId();
+
       let settings = {};
       try {
         settings = await request.json();
@@ -77,6 +84,8 @@ export default {
         // ignore
       }
       
+      for (let attempt = 0; attempt < 5; attempt++) {
+      const newRoomId = generateRoomId();
       // Explicitly initialize the Durable Object so it marks itself as created
       const doId = env.ROOM.idFromName(newRoomId);
       const roomDO = env.ROOM.get(doId);
@@ -89,6 +98,7 @@ export default {
         body: JSON.stringify(settings)
       }));
       
+      if (initRes.status === 409) continue;
       if (!initRes.ok) {
         return new Response(JSON.stringify({ success: false, error: 'Failed to init room' }), { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
       }
@@ -98,7 +108,7 @@ export default {
       return new Response(JSON.stringify({ 
         success: true, 
         roomId: newRoomId,
-        roomCode: doState.roomCode,
+        roomCode: newRoomId,
         roomUrl: `/room/${newRoomId}`,
         gameId: doState.gameId,
         mode: doState.mode,
@@ -111,6 +121,8 @@ export default {
           'Access-Control-Allow-Origin': '*',
         },
       });
+      }
+      return Response.json({ success: false, error: 'Try again' }, { status: 503 });
     }
 
     // Serve static assets for all other routes
@@ -121,7 +133,7 @@ export default {
         // SPA Fallback: if asset not found, serve index.html
         if (response.status === 404) {
           const indexUrl = new URL(request.url);
-          indexUrl.pathname = '/index.html';
+          indexUrl.pathname = '/';
           response = await env.ASSETS.fetch(new Request(indexUrl, request));
         }
         
